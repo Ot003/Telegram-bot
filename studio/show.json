@@ -1,0 +1,18 @@
+{
+  "title": "French Toast",
+  "season": 1,
+  "resolution": [1920, 1080],
+  "fps": 24,
+  "art_style": "cinematic 2D animated series still, warm colors, expressive characters, soft lighting, detailed backgrounds, 16:9 frame",
+  "narrate_action": false,
+  "narrator_voice": "en-US-GuyNeural",
+  "gap_between_lines": 0.35,
+  "gap_after_scene": 0.8,
+  "title_card_seconds": 4,
+  "end_card_seconds": 6,
+  "end_card_text": "New episode every week. Follow & subscribe!",
+  "burn_subtitles": true,
+  "music_volume": 0.12,
+  "image_model": "nano_banana_2",
+  "shots_per_scene": 3
+}

@@ -1,0 +1,4 @@
+edge-tts>=7.2
+pillow
+python-docx
+pypdf

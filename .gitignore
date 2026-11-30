@@ -3,3 +3,7 @@
 __pycache__/
 .pytest_cache/
 *.zip
+studio/.cache/
+studio/episodes/*/work/
+studio/episodes/*/out/
+studio/episodes/ep00/

@@ -1,0 +1,4 @@
+{
+  "_help": "One entry per character (auto-added from scripts). 'voice' = free Microsoft neural voice (list: python -m studio.voices --list). 'look' goes into every image prompt to keep the character consistent. 'rate'/'pitch' tweak delivery, e.g. \"+10%\" / \"-5Hz\".",
+  "NARRATOR": {"voice": "en-US-GuyNeural", "look": "", "rate": "-5%", "pitch": "+0Hz"}
+}
