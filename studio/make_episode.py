@@ -16,6 +16,7 @@ from pathlib import Path
 from .common import EPISODES, SCRIPTS, save_json, show_config
 from .parse_script import characters, parse, read_text, word_count
 from .render import render_episode, teaser
+from .images import generate as make_images
 from .shotlist import plan
 from .voices import ensure_cast, voice_episode
 
@@ -27,7 +28,7 @@ def episode_number(path: Path, fallback: int) -> int:
     return int(m.group(1)) if m else fallback
 
 
-def make(script: Path, ep_no: int, plan_only: bool = False) -> dict:
+def make(script: Path, ep_no: int, plan_only: bool = False, images: bool = True) -> dict:
     ep_id = f"ep{ep_no:02d}"
     ep_dir = EPISODES / ep_id
     ep_dir.mkdir(parents=True, exist_ok=True)
@@ -43,6 +44,9 @@ def make(script: Path, ep_no: int, plan_only: bool = False) -> dict:
     print(f"  pictures: {len(shots) - missing}/{len(shots)} ready (missing ones get title cards)")
     if plan_only:
         return {"episode": ep_id, "planned_minutes": round(est, 1)}
+    if images and missing:
+        make_images(ep_id)
+        shots = plan(episode, ep_dir)
     lines = voice_episode(episode, ep_dir)
     result = render_episode(episode, lines, shots, ep_dir, ep_no)
     tz = ep_dir / "out" / f"{ep_id}_teaser.mp4"
@@ -57,6 +61,7 @@ def main(argv=None):
     ap.add_argument("script", nargs="?", type=Path)
     ap.add_argument("--all", action="store_true", help="render every script in studio/scripts")
     ap.add_argument("--plan", action="store_true", help="parse + shot list only, no rendering")
+    ap.add_argument("--no-images", action="store_true", help="skip free AI picture generation")
     ap.add_argument("--episode", type=int, help="episode number (default: taken from file name)")
     a = ap.parse_args(argv)
     if a.all:
@@ -67,7 +72,7 @@ def main(argv=None):
     else:
         ap.print_help()
         return 1
-    results = [make(p, n, a.plan) for p, n in jobs]
+    results = [make(p, n, a.plan, not a.no_images) for p, n in jobs]
     for r in results:
         print(r)
     return 0

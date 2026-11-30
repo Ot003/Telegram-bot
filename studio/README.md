@@ -20,8 +20,9 @@ script (.txt/.docx/.pdf)  ->  scenes + characters  ->  free AI voices for every 
 1. Put the script in `studio/scripts/`, named `ep01.txt`, `ep02.docx`, and so on.
 2. Check it: `python -m studio.make_episode studio/scripts/ep01.txt --plan`
    This lists the scenes, the characters, the estimated minutes and the pictures needed (`episodes/ep01/shotlist.json`).
-3. Make the pictures. Each entry in `shotlist.json` has a ready-made AI image prompt. Save the results as
-   `episodes/ep01/images/s01_1.png`, `s01_2.png`, ... (scene number, then shot number).
+3. Pictures are made automatically and for free by AI Horde (community GPUs, no account needed), about 30-60 seconds each.
+   To regenerate a shot you don't like: `python -m studio.images ep01 --redo s03_2`
+   Your own pictures can replace any shot: save them as `episodes/ep01/images/s01_1.png`, `s01_2.png`, ... (scene number, then shot number).
    A picture saved as `assets/locations/<location-name>.png` is reused in every episode set there,
    for example `assets/locations/nic-s-kitchen.png`. Any picture that's still missing becomes a title card, so the episode always renders.
 4. Render: `python -m studio.make_episode studio/scripts/ep01.txt`
@@ -53,8 +54,11 @@ See `scripts/_example_ep00.txt`. Files whose names start with `_` are skipped by
 ## Costs
 * Voices: **free** (Microsoft neural voices through edge-tts).
 * Rendering: free (ffmpeg).
-* Pictures: the only paid part. At 3 shots per scene, an episode is roughly 30-60 images.
-  Reusing location backgrounds and lowering `shots_per_scene` brings that down.
+* Pictures: **free** (AI Horde, SDXL model "AlbedoBase XL"). A free key from https://aihorde.net/register
+  saved as the `AI_HORDE_KEY` environment variable gets you through the queue faster. It's optional.
+* **Total cost: $0.**
+* Tip: the image model draws one character much more reliably than two. Give every main character a distinctive,
+  specific `look` (hair, clothes, colors) in cast.json so they stay recognizable from episode to episode.
 
 ## Setup on any computer
 ```

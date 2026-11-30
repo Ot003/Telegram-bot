@@ -48,19 +48,25 @@ def plan(episode: dict, ep_dir: Path) -> list[dict]:
         # Split the scene into n beats; each beat gets the action/dialogue it contains.
         chunk = max(1, -(-len(scene["lines"]) // n))
         beats = [scene["lines"][i : i + chunk] for i in range(0, len(scene["lines"]), chunk)][:n] or [[]]
+        heading = scene["heading"].lower()
+        when = next((t for t in ("night", "evening", "sunset", "morning", "dawn", "day", "afternoon") if t in heading), "")
+        where = ("outdoors, " if heading.startswith(("ext", "e/")) else "indoors, ") + place.lower()
+        framings = ["wide establishing shot", "medium shot", "close-up shot", "over-the-shoulder shot", "medium wide shot"]
         for bi, beat in enumerate(beats, 1):
             in_beat = list(dict.fromkeys(l["speaker"] for l in beat if l["speaker"] not in ("ACTION", "NARRATOR"))) or present
-            looks = [f"{c.title().replace("'S", "'s")}: {cast[c]['look']}" for c in in_beat if cast.get(c, {}).get("look")]
-            action = " ".join(l["text"] for l in beat if l["speaker"] == "ACTION")[:300]
-            gist = " ".join(f'{l["speaker"].title().replace("'S", "'s")} says "{l["text"]}"' for l in beat if l["speaker"] != "ACTION")[:300]
-            prompt = ". ".join(
+            in_beat = in_beat[:2]  # image models handle 1-2 characters far better than crowds
+            people = [cast[c]["look"] if cast.get(c, {}).get("look") else "a person" for c in in_beat]
+            action = " ".join(l["text"] for l in beat if l["speaker"] == "ACTION")[:220]
+            framing = framings[(bi - 1) % len(framings)] if in_beat else "wide establishing shot, no people"
+            # Most important words first: image models weight the start of the prompt most.
+            prompt = ", ".join(
                 p for p in [
                     style,
-                    f"Location: {place.title().replace("'S", "'s")} ({scene['heading'].title().replace("'S", "'s")})",
-                    f"Characters in frame: {', '.join(c.title().replace("'S", "'s") for c in in_beat)}" if in_beat else "Establishing shot, no characters",
-                    "; ".join(looks),
-                    f"Action: {action}" if action else (f"Moment: {gist}" if gist else ""),
-                    "No text, no captions, no watermark",
+                    framing,
+                    " and ".join(people) if in_beat else "",
+                    action.rstrip("."),
+                    f"{where}, {when}".strip(", "),
+                    "masterpiece, best quality, consistent character design",
                 ] if p
             )
             name = f"s{si:02d}_{bi}"
