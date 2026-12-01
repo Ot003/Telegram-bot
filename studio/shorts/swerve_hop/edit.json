@@ -72,7 +72,7 @@
       "min": 2.5,
       "lines": [
         [
-          "PINK TWIN",
+          "MISSY",
           "Nick! Are you okay?"
         ]
       ]
@@ -82,7 +82,7 @@
       "min": 4,
       "lines": [
         [
-          "PURPLE TWIN",
+          "NIKKY",
           "That was a big wipeout! Here, grab my hand."
         ],
         [
@@ -96,11 +96,11 @@
       "min": 5,
       "lines": [
         [
-          "PINK TWIN",
+          "MISSY",
           "Yes, you will! Bend your knees and lean into the swerve."
         ],
         [
-          "PURPLE TWIN",
+          "NIKKY",
           "Then pop up hard on the handlebars. You've got this, Nick!"
         ]
       ]
@@ -120,11 +120,11 @@
       "min": 5,
       "lines": [
         [
-          "PURPLE TWIN",
+          "NIKKY",
           "Hey! Back off, Jacob!"
         ],
         [
-          "PINK TWIN",
+          "MISSY",
           "At least Nick is brave enough to try. That's more than you!"
         ]
       ]
@@ -171,7 +171,7 @@
           "Oof! Not again!"
         ],
         [
-          "PINK TWIN",
+          "MISSY",
           "So close! Don't give up!"
         ]
       ]
@@ -225,11 +225,11 @@
       "min": 3.5,
       "lines": [
         [
-          "PURPLE TWIN",
+          "NIKKY",
           "Woohoo! Go Nick!"
         ],
         [
-          "PINK TWIN",
+          "MISSY",
           "We knew you could do it!"
         ]
       ]

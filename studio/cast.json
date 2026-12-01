@@ -13,20 +13,6 @@
     "pitch": "-25Hz",
     "ref": "assets/characters/reference/nick_closeup.jpg"
   },
-  "PINK TWIN": {
-    "voice": "en-US-AvaNeural",
-    "look": "a little girl about 8 years old with (long wavy chestnut brown hair:1.3), big blue eyes, freckles, (black tank top with hot pink trim:1.3), pink maple leaf earrings, black leggings with pink stripes, black and pink inline skates",
-    "rate": "+5%",
-    "pitch": "+45Hz",
-    "ref": "assets/characters/reference/maple_twins_standing.jpg"
-  },
-  "PURPLE TWIN": {
-    "voice": "en-US-EmmaNeural",
-    "look": "a little girl about 8 years old with (long wavy platinum blonde hair:1.3), big blue eyes, (black tank top with purple trim:1.3), purple maple leaf earrings, black leggings with purple stripes, black and purple inline skates",
-    "rate": "+5%",
-    "pitch": "+55Hz",
-    "ref": "assets/characters/reference/maple_twins_standing.jpg"
-  },
   "JACOB": {
     "voice": "en-US-AndrewNeural",
     "look": "a taller boy about 11 years old, red baseball cap worn backwards, black t-shirt with a red lightning bolt, khaki cargo shorts, red sneakers, cocky smirk",
@@ -41,5 +27,24 @@
     "ADAM": "French Toast Nick's brother",
     "friends": "Josh, Tim, Jim, Nick and Adam are all friends",
     "JACOB": "about 3 years older than the Maple Twins; picks on Nick"
+  },
+  "MISSY": {
+    "voice": "en-US-AvaNeural",
+    "look": "a little girl about 8 years old with (long wavy chestnut brown hair:1.3), big blue eyes, freckles, (black tank top with hot pink trim:1.3), pink maple leaf earrings, black leggings with pink stripes, black and pink inline skates",
+    "rate": "+5%",
+    "pitch": "+45Hz",
+    "ref": "assets/characters/reference/maple_twins_standing.jpg"
+  },
+  "NIKKY": {
+    "voice": "en-US-EmmaNeural",
+    "look": "a little girl about 8 years old with (long wavy platinum blonde hair:1.3), big blue eyes, (black tank top with purple trim:1.3), purple maple leaf earrings, black leggings with purple stripes, black and purple inline skates",
+    "rate": "+5%",
+    "pitch": "+55Hz",
+    "ref": "assets/characters/reference/maple_twins_standing.jpg"
+  },
+  "_viewmax_characters": {
+    "FRENCH TOAST NICK": "cmvh01v72000nm802cu49holt",
+    "MAPLE TWINS (Missy & Nikky)": "cmwi98i4h0005p602cms6bg1o",
+    "BROK (old rival design, renamed Jacob)": "cmwi8lbzm000bmj02kw6yann3"
   }
 }

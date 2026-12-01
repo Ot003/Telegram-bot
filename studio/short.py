@@ -31,7 +31,7 @@ from .voices import _speak, voice_for
 W, H, FPS = 1080, 1920, 30
 FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 COLORS = {  # ASS colours are &HBBGGRR
-    "NICK": "&H00C0FF&", "PINK TWIN": "&HB469FF&", "PURPLE TWIN": "&HFF70B0&",
+    "NICK": "&H00C0FF&", "MISSY": "&HB469FF&", "NIKKY": "&HFF70B0&",
     "JACOB": "&H3C3CFF&", "NARRATOR": "&HFFFFFF&",
 }
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
