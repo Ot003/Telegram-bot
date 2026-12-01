@@ -7,3 +7,7 @@ studio/.cache/
 studio/episodes/*/work/
 studio/episodes/*/out/
 studio/episodes/ep00/
+studio/shorts/*/work/
+studio/shorts/*/media/*.mov
+studio/shorts/*/media/*.mp4
+studio/shorts/*/*.mp4

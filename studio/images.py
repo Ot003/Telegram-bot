@@ -20,7 +20,9 @@ from pathlib import Path
 
 from PIL import Image
 
-from .common import EPISODES, load_json, show_config
+import shutil
+
+from .common import ASSETS, EPISODES, load_json, show_config, slug
 
 API = "https://aihorde.net/api/v2"
 NEGATIVE = (
@@ -73,7 +75,7 @@ def horde_image(prompt: str, out: Path, seed: int, model: str, size=(1152, 640),
     raise TimeoutError("AI Horde queue took too long")
 
 
-def generate(ep_id: str, redo: list[str] | None = None, workers: int = 3) -> None:
+def generate(ep_id: str, redo: list[str] | None = None, workers: int = 2) -> None:
     ep_dir = EPISODES / ep_id
     shots = load_json(ep_dir / "shotlist.json")
     if not shots:
@@ -91,11 +93,14 @@ def generate(ep_id: str, redo: list[str] | None = None, workers: int = 3) -> Non
         for attempt in range(3):
             try:
                 horde_image(s["prompt"], out, seed, model)
+                lib = ASSETS / "locations" / f"{slug(s['location'])}.png"
+                if not s["characters"] and not lib.exists():
+                    shutil.copy(out, lib)  # reuse this place in later episodes for free
                 print(f"  ok   {s['file']}", flush=True)
                 return True
             except Exception as exc:
                 print(f"  retry {s['file']} ({exc})", flush=True)
-                time.sleep(10 * (attempt + 1))
+                time.sleep(30 * (attempt + 1))
         print(f"  FAIL {s['file']} (it'll use a title card; run again later)", flush=True)
         return False
 

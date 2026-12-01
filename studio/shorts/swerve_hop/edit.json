@@ -1,0 +1,251 @@
+{
+  "output": "french_toast_nick_swerve_hop.mp4",
+  "music": "media/music.m4a",
+  "music_volume": 0.13,
+  "segments": [
+    {
+      "src": "media/nick_ride.mp4",
+      "start": 7.0,
+      "end": 12.8,
+      "min": 4.5,
+      "title": "FRENCH TOAST NICK\\NThe Swerve Hop",
+      "lines": [
+        [
+          "NARRATOR",
+          "Today, French Toast Nick is going to try his very first swerve hop!"
+        ]
+      ]
+    },
+    {
+      "src": "../../assets/characters/reference/nick_bike_rainbow.jpg",
+      "min": 3,
+      "lines": [
+        [
+          "NICK",
+          "Okay... swerve, pop, hop. I got this!"
+        ]
+      ],
+      "crop": 0.72,
+      "fill": true
+    },
+    {
+      "src": "media/nick_jump.mov",
+      "start": 0.5,
+      "end": 7.5,
+      "min": 3.5,
+      "lines": [
+        [
+          "NICK",
+          "Here I go!"
+        ]
+      ],
+      "cap": "low"
+    },
+    {
+      "src": "media/nick_jump.mov",
+      "start": 8.0,
+      "end": 10.5,
+      "min": 2.2,
+      "sfx": "whoosh",
+      "lines": [
+        [
+          "NICK",
+          "Whoaaa!"
+        ]
+      ],
+      "cap": "low"
+    },
+    {
+      "src": "shots/g0_crash1.png",
+      "min": 3,
+      "sfx": "crash",
+      "shake": true,
+      "lines": [
+        [
+          "NICK",
+          "Ow! Ow, ow, ow!"
+        ]
+      ]
+    },
+    {
+      "src": "media/twins_skates.png",
+      "min": 2.5,
+      "lines": [
+        [
+          "PINK TWIN",
+          "Nick! Are you okay?"
+        ]
+      ]
+    },
+    {
+      "src": "shots/g1_twins_help.png",
+      "min": 4,
+      "lines": [
+        [
+          "PURPLE TWIN",
+          "That was a big wipeout! Here, grab my hand."
+        ],
+        [
+          "NICK",
+          "I'm never gonna land it."
+        ]
+      ]
+    },
+    {
+      "src": "shots/g2_coaching.png",
+      "min": 5,
+      "lines": [
+        [
+          "PINK TWIN",
+          "Yes, you will! Bend your knees and lean into the swerve."
+        ],
+        [
+          "PURPLE TWIN",
+          "Then pop up hard on the handlebars. You've got this, Nick!"
+        ]
+      ]
+    },
+    {
+      "src": "shots/g3_jacob.png",
+      "min": 4,
+      "lines": [
+        [
+          "JACOB",
+          "Ha! Look, the toast got burnt! Maybe stick to training wheels, little guy."
+        ]
+      ]
+    },
+    {
+      "src": "shots/g4_standup.png",
+      "min": 5,
+      "lines": [
+        [
+          "PURPLE TWIN",
+          "Hey! Back off, Jacob!"
+        ],
+        [
+          "PINK TWIN",
+          "At least Nick is brave enough to try. That's more than you!"
+        ]
+      ]
+    },
+    {
+      "src": "shots/g3_jacob.png",
+      "min": 1.8,
+      "lines": [
+        [
+          "JACOB",
+          "Whatever..."
+        ]
+      ]
+    },
+    {
+      "src": "media/maple_twins.mov",
+      "start": 10.0,
+      "end": 12.0,
+      "crop": 0.77,
+      "min": 2.5,
+      "lines": [
+        [
+          "NICK",
+          "Okay. Try number two."
+        ]
+      ]
+    },
+    {
+      "src": "media/nick_jump.mov",
+      "start": 8.0,
+      "end": 9.8,
+      "min": 1.6,
+      "sfx": "whoosh",
+      "cap": "low"
+    },
+    {
+      "src": "shots/g5_crash2.png",
+      "min": 3.5,
+      "sfx": "crash",
+      "shake": true,
+      "lines": [
+        [
+          "NICK",
+          "Oof! Not again!"
+        ],
+        [
+          "PINK TWIN",
+          "So close! Don't give up!"
+        ]
+      ]
+    },
+    {
+      "src": "media/maple_twins.mov",
+      "start": 15.0,
+      "end": 18.5,
+      "crop": 0.77,
+      "min": 4,
+      "lines": [
+        [
+          "NICK",
+          "Third time's the charm. Knees bent... lean... pop!"
+        ]
+      ]
+    },
+    {
+      "src": "media/nick_jump.mov",
+      "start": 8.0,
+      "end": 17.0,
+      "min": 4,
+      "sfx": "whoosh",
+      "lines": [
+        [
+          "NICK",
+          "Yeahhhh!"
+        ]
+      ],
+      "cap": "low"
+    },
+    {
+      "src": "media/nick_jump.mov",
+      "start": 19.0,
+      "end": 27.5,
+      "min": 4,
+      "sfx": "pop",
+      "lines": [
+        [
+          "NICK",
+          "I did it! I landed the swerve hop!"
+        ]
+      ],
+      "cap": "low"
+    },
+    {
+      "src": "media/maple_twins.mov",
+      "start": 22.0,
+      "end": 25.0,
+      "crop": 0.77,
+      "min": 3.5,
+      "lines": [
+        [
+          "PURPLE TWIN",
+          "Woohoo! Go Nick!"
+        ],
+        [
+          "PINK TWIN",
+          "We knew you could do it!"
+        ]
+      ]
+    },
+    {
+      "src": "../../assets/characters/reference/nick_bike_rainbow.jpg",
+      "min": 4.5,
+      "title": "Follow for more!",
+      "lines": [
+        [
+          "NARRATOR",
+          "French Toast Nick never gives up. Follow for more adventures!"
+        ]
+      ],
+      "fill": true,
+      "nocap": true
+    }
+  ]
+}

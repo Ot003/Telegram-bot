@@ -1,9 +1,12 @@
 {
-  "title": "French Toast",
+  "title": "French Toast Nick",
   "season": 1,
-  "resolution": [1920, 1080],
+  "resolution": [
+    1920,
+    1080
+  ],
   "fps": 24,
-  "art_style": "3D animated film still, Pixar style, warm cinematic lighting, expressive characters, detailed background",
+  "art_style": "3D animated kids cartoon, Pixar style, chibi proportions, big expressive eyes, vibrant saturated colors, bright sunny lighting, high detail render",
   "narrate_action": false,
   "narrator_voice": "en-US-GuyNeural",
   "gap_between_lines": 0.35,

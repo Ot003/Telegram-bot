@@ -1,4 +1,45 @@
 {
   "_help": "One entry per character (auto-added from scripts). 'voice' = free Microsoft neural voice (list: python -m studio.voices --list). 'look' goes into every image prompt to keep the character consistent. 'rate'/'pitch' tweak delivery, e.g. \"+10%\" / \"-5Hz\".",
-  "NARRATOR": {"voice": "en-US-GuyNeural", "look": "", "rate": "-5%", "pitch": "+0Hz"}
+  "NARRATOR": {
+    "voice": "en-US-BrianNeural",
+    "look": "",
+    "rate": "+0%",
+    "pitch": "+0Hz"
+  },
+  "NICK": {
+    "voice": "en-US-AnaNeural",
+    "look": "French Toast Nick, a cute little boy about 6 years old with chibi proportions and a big round head, spiky messy brown hair, (thick black round eyeglasses:1.3), big brown eyes, big ears, rosy cheeks, (light heather grey hoodie:1.4) with a (toast slice patch on the chest:1.2), dark blue jeans rolled at the cuffs, black and white sneakers",
+    "rate": "+8%",
+    "pitch": "-25Hz",
+    "ref": "assets/characters/reference/nick_closeup.jpg"
+  },
+  "PINK TWIN": {
+    "voice": "en-US-AvaNeural",
+    "look": "a little girl about 8 years old with (long wavy chestnut brown hair:1.3), big blue eyes, freckles, (black tank top with hot pink trim:1.3), pink maple leaf earrings, black leggings with pink stripes, black and pink inline skates",
+    "rate": "+5%",
+    "pitch": "+45Hz",
+    "ref": "assets/characters/reference/maple_twins_standing.jpg"
+  },
+  "PURPLE TWIN": {
+    "voice": "en-US-EmmaNeural",
+    "look": "a little girl about 8 years old with (long wavy platinum blonde hair:1.3), big blue eyes, (black tank top with purple trim:1.3), purple maple leaf earrings, black leggings with purple stripes, black and purple inline skates",
+    "rate": "+5%",
+    "pitch": "+55Hz",
+    "ref": "assets/characters/reference/maple_twins_standing.jpg"
+  },
+  "JACOB": {
+    "voice": "en-US-AndrewNeural",
+    "look": "a taller boy about 11 years old, red baseball cap worn backwards, black t-shirt with a red lightning bolt, khaki cargo shorts, red sneakers, cocky smirk",
+    "rate": "+5%",
+    "pitch": "+25Hz",
+    "ref": "shorts/swerve_hop/shots/g3_jacob.png"
+  },
+  "_characters_later": {
+    "JOSH": "Jacob's younger brother, 2 years younger than Jacob",
+    "TIM": "Nick's neighbor, French toast family",
+    "JIM": "Nick's neighbor, French toast family",
+    "ADAM": "French Toast Nick's brother",
+    "friends": "Josh, Tim, Jim, Nick and Adam are all friends",
+    "JACOB": "about 3 years older than the Maple Twins; picks on Nick"
+  }
 }

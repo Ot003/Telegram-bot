@@ -51,26 +51,39 @@ def plan(episode: dict, ep_dir: Path) -> list[dict]:
         heading = scene["heading"].lower()
         when = next((t for t in ("night", "evening", "sunset", "morning", "dawn", "day", "afternoon") if t in heading), "")
         where = ("outdoors, " if heading.startswith(("ext", "e/")) else "indoors, ") + place.lower()
-        framings = ["wide establishing shot", "medium shot", "close-up shot", "over-the-shoulder shot", "medium wide shot"]
+        framings = ["medium shot", "close-up shot", "medium full body shot"]
+        # Free image models blend two characters together (outfits/hair swap), so:
+        # shot 1 = the location with nobody in it, every other shot = ONE character.
+        used: dict[str, int] = {}
         for bi, beat in enumerate(beats, 1):
-            in_beat = list(dict.fromkeys(l["speaker"] for l in beat if l["speaker"] not in ("ACTION", "NARRATOR"))) or present
-            in_beat = in_beat[:2]  # image models handle 1-2 characters far better than crowds
-            people = [cast[c]["look"] if cast.get(c, {}).get("look") else "a person" for c in in_beat]
-            action = " ".join(l["text"] for l in beat if l["speaker"] == "ACTION")[:220]
-            framing = framings[(bi - 1) % len(framings)] if in_beat else "wide establishing shot, no people"
-            # Most important words first: image models weight the start of the prompt most.
+            if bi == 1 and len(beats) > 1 or not present:
+                who = None
+            else:
+                counts: dict[str, int] = {}
+                for l in beat:
+                    if l["speaker"] in present:
+                        counts[l["speaker"]] = counts.get(l["speaker"], 0) + 1
+                pool = sorted(counts or {c: 0 for c in present}, key=lambda c: (used.get(c, 0), -counts.get(c, 0)))
+                who = pool[0]
+                used[who] = used.get(who, 0) + 1
+            others = [c for c in cast if c != who and not c.startswith("_")]
+            action = " ".join(
+                l["text"] for l in beat
+                if l["speaker"] == "ACTION" and not any(o.split()[0].lower() in l["text"].lower() for o in others)
+            )[:200]
+            if who:
+                look = cast.get(who, {}).get("look") or "a cartoon kid"
+                framing = framings[(bi - 2) % len(framings)]
+                subject = f"{framing}, solo, one character only, {look}"
+            else:
+                subject = "wide establishing shot of the location, empty scene, nobody in frame"
+                action = ""
             prompt = ", ".join(
-                p for p in [
-                    style,
-                    framing,
-                    " and ".join(people) if in_beat else "",
-                    action.rstrip("."),
-                    f"{where}, {when}".strip(", "),
-                    "masterpiece, best quality, consistent character design",
-                ] if p
+                p for p in [style, subject, action.rstrip("."), f"{where}, {when}".strip(", "), "masterpiece, best quality"] if p
             )
+            in_beat = [who] if who else []
             name = f"s{si:02d}_{bi}"
-            found = _find(ep_dir / "images" / name) or _find(ASSETS / "locations" / slug(place))
+            found = _find(ep_dir / "images" / name) or (None if who else _find(ASSETS / "locations" / slug(place)))
             shots.append({
                 "scene": si, "shot": bi, "file": f"images/{name}.png", "location": place,
                 "characters": in_beat, "prompt": prompt, "have": str(found) if found else None,
