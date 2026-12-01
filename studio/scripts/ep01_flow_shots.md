@@ -7,7 +7,7 @@ Upload these as Ingredients or Characters, and keep the same names in every shot
 - **Missy & Nikky**: your Maple Twins picture (Missy = brunette in pink, Nikky = blonde in purple)
 - **Jacob**: the older boy, about 11, in a red backwards cap (use the Jacob picture from the short, or describe him)
 - **Josh**: Jacob's little brother, about 9 (describe him the first time and save him as a Character)
-- **Adam**: Nick's big brother (describe him the first time and save him as a Character)
+- **Adam**: Nick's little brother, 1½–2 years younger than Nick (describe him the first time and save him as a Character)
 - **Tim & Jim**: Nick's neighbors (describe them the first time and save them as Characters)
 
 **Paste this style line at the start of every shot:**
@@ -17,15 +17,15 @@ Upload these as Ingredients or Characters, and keep the same names in every shot
 
 ## Scene 1: Nick's kitchen, morning (shots 1–12)
 1. Wide shot of a cozy suburban house at sunrise, birds chirping. Camera pushes toward the kitchen window.
-2. Nick at the kitchen table, eyes wide, a big stack of French toast in front of him. NICK: "French toast day! Best day of the week!"
-3. Adam flips French toast at the stove and grins over his shoulder. ADAM: "Easy, little bro. Save some syrup for the rest of us."
-4. Nick pours way too much syrup; it flows over the plate. NICK: "Oops... it's a syrup waterfall!"
-5. Adam laughs and hands him a napkin. ADAM: "So what's the big plan today?"
+2. Nick and his little brother Adam sit at the kitchen table, eyes wide, a big stack of French toast between them. NICK: "French toast day! Best day of the week!"
+3. Little Adam bounces in his seat, syrup on his cheek. ADAM: "Can I have the biggest piece, Nick? Pleeease?"
+4. Nick slides the biggest piece onto Adam's plate, being a good big brother, then pours too much syrup on his own. NICK: "Oops... it's a syrup waterfall!"
+5. Adam giggles and hands him a napkin. ADAM: "What are you doing today, Nick?"
 6. Nick stands on his chair, one fist in the air. NICK: "Today I'm gonna land my first swerve hop!"
-7. Close-up of Adam raising an eyebrow. ADAM: "The swerve hop? That's a big-kid trick."
-8. Nick hops down, determined, pushing up his glasses. NICK: "I'm a big kid. Almost."
-9. Adam ruffles Nick's hair. ADAM: "Just wear your helmet, okay? And don't give up."
-10. Nick grabs his helmet from a hook by the door. NICK: "Never! French Toast Nick never gives up!"
+7. Close-up of Adam, amazed, mouth full. ADAM: "Whoa! The swerve hop? That's a big-kid trick!"
+8. Nick hops down, pushing up his glasses proudly. NICK: "I'm a big kid. I'm your big brother, remember?"
+9. Adam grabs Nick's sleeve. ADAM: "Can I watch? Will you teach me someday?"
+10. Nick grabs his helmet from a hook by the door and smiles at Adam. NICK: "When you're bigger, I'll teach you everything. French Toast Nick never gives up!"
 11. Nick runs down the hallway and flings the front door open. Bright light pours in.
 12. Nick jumps on his light-blue FRENCH TOAST bike on the porch and pedals off down the street.
 
@@ -120,8 +120,8 @@ Upload these as Ingredients or Characters, and keep the same names in every shot
 86. Nick smiles big. NICK: "Sure! Anytime, Josh!"
 87. Jacob walks up slowly, hands in pockets, and gives a small, grudging nod. JACOB: "...Not bad, toast. Not bad."
 88. Nick, the twins and Josh ride and skate home together down the golden street.
-89. Back home, Adam sets down a fresh plate of French toast. ADAM: "So? Did you land it?" NICK: "First try! ...Well, third try."
-90. Nick takes a big bite of French toast and looks at the camera. NICK: "French Toast Nick never gives up! See you next time!"
+89. Back home, little Adam runs to the door, bouncing. ADAM: "Nick! Did you land it?! Did you?!" NICK: "First try! ...Well, third try."
+90. Adam hugs Nick. Nick takes a big bite of French toast and looks at the camera. NICK: "French Toast Nick never gives up! See you next time!"
 
 ---
 **When your clips are done:** name them shot01.mp4, shot02.mp4 and so on, then upload them here. I'll add music, sound effects and captions, cut the full 16:9 episode for YouTube, and make vertical clips for TikTok, Reels and Shorts.
