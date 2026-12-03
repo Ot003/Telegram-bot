@@ -25,8 +25,8 @@ async def make_segment(visual: Path, narration: Path | None, seconds: float, siz
         vf = (f"scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,crop={w * 2}:{h * 2},"
               f"zoompan=z='{z}':d={frames}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={w}x{h}:fps={FPS},setsar=1")
     else:
-        vin = ["-stream_loop", "-1", "-i", str(visual)]
-        vf = f"{fit},fps={FPS}"
+        vin = ["-i", str(visual)]
+        vf = f"{fit},fps={FPS},tpad=stop_mode=clone:stop_duration={seconds:.3f}"  # hold the last frame if short
     ain = ["-i", str(narration)] if narration else ["-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo"]
     await run_ffmpeg(*vin, *ain, "-filter_complex", f"[0:v]{vf}[v];[1:a]apad,aresample=44100[a]",
                      "-map", "[v]", "-map", "[a]", "-t", f"{seconds:.3f}", *VIDEO_OUT, *AUDIO_OUT, str(out))

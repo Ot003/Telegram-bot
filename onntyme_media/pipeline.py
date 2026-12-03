@@ -25,10 +25,6 @@ async def _quiet(_: str) -> None:
     return None
 
 
-async def _none() -> None:
-    return None
-
-
 @dataclass
 class Result:
     video: Path
@@ -65,17 +61,16 @@ async def render_video(prod: Production, settings: MediaSettings | None = None, 
 
     async def one(i: int):
         scene = prod.scenes[i]
-        speak = narrate and scene.narration.strip()
-        visual, audio = await asyncio.gather(
-            provider.render(prod, scene, i + 1, work),
-            voice.narrate(scene.narration, work / f"scene{i + 1:02d}.mp3") if speak else _none(),
-        )
-        seconds = scene.seconds
-        if audio:  # never cut the narrator off; leave room for the transition
-            seconds = max(seconds, await media_duration(audio) + TRANSITION_SECONDS + 0.4)
-        seg = await make_segment(visual, audio, seconds, size, work / f"seg{i + 1:02d}.mp4", zoom_in=i % 2 == 0)
+        audio = None
+        if narrate and scene.narration.strip():
+            audio = await voice.narrate(scene.narration, work / f"scene{i + 1:02d}.mp3")
+            # never cut the narrator off; leave room for the transition
+            scene.seconds = max(scene.seconds, await media_duration(audio) + TRANSITION_SECONDS + 0.4)
+        visual = await provider.render(prod, scene, i + 1, work)
+        seg = await make_segment(visual, audio, scene.seconds, size, work / f"seg{i + 1:02d}.mp4",
+                                 zoom_in=i % 2 == 0)
         await progress(f"Scene {i + 1}/{len(prod.scenes)} done")
-        return seg, seconds
+        return seg, scene.seconds
 
     try:
         done = await asyncio.gather(*(one(i) for i in range(len(prod.scenes))))

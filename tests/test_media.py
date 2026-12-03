@@ -110,3 +110,64 @@ def test_fal_queue_and_character_refs(tmp_path):
     assert out.read_bytes() == b"png"
     assert posted[0][0] == s.fal_image_model                   # reference portrait
     assert posted[1] == ("edit/model", posted[1][1]) and posted[1][1]["image_urls"] == ["https://img/1.png"]
+
+
+def test_cost_estimate_by_quality():
+    from onntyme_media.visuals import estimate_cost
+    prod = Production.model_validate(PLAN)  # 2 scenes (3 s, 40 s), 1 character
+    s = replace(MediaSettings(), price_per_image=0.04, price_per_video_second=0.25, fal_edit_model="e")
+    assert estimate_cost(prod, replace(s, quality="draft")) == 0
+    assert estimate_cost(prod, replace(s, quality="standard")) == 0.12
+    assert estimate_cost(prod, replace(s, quality="cinematic", fal_video_model="v")) == round(0.12 + (4 + 12) * 0.25, 2)
+
+
+def test_failed_clip_falls_back_to_still(tmp_path):
+    def handler(req: httpx.Request):
+        url = str(req.url)
+        if req.method == "POST":
+            if "video" in url:
+                return httpx.Response(500, text="boom")
+            return httpx.Response(200, json={"status_url": "https://q/1/status", "response_url": "https://q/1"})
+        if url.endswith("/status"):
+            return httpx.Response(200, json={"status": "COMPLETED"})
+        if url == "https://q/1":
+            return httpx.Response(200, json={"images": [{"url": "https://img/1.png"}]})
+        return httpx.Response(200, content=b"png")
+
+    s = replace(MediaSettings(), fal_key="k", quality="cinematic", fal_edit_model="", fal_video_model="video/model")
+    fal = FalProvider(s, http=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+    prod = Production.model_validate(PLAN)
+    out = asyncio.run(fal.render(prod, prod.scenes[0], 1, tmp_path))
+    assert out.suffix == ".png"
+
+
+def test_direct_then_go(tmp_path):
+    from assistant.bot import Bot
+    from assistant.config import Settings
+    from assistant.storage import Storage
+
+    sent = []
+
+    class TG:
+        async def send_text(self, chat_id, text, reply_to=None):
+            sent.append(text)
+
+        async def send_typing(self, *a):
+            pass
+
+    bot = Bot(Settings(), storage=Storage(str(tmp_path / "db.sqlite")), telegram=TG(), brain=object())
+
+    async def go():
+        import onntyme_media
+        async def fake_plan(brief, ms):
+            return Production.model_validate(PLAN)
+        onntyme_media.plan_video, orig = fake_plan, onntyme_media.plan_video
+        try:
+            await bot.handle_command(1, "/quality draft")
+            await bot.plan_video(1, "a chase")
+        finally:
+            onntyme_media.plan_video = orig
+
+    asyncio.run(go())
+    assert 1 in bot._pending_videos
+    assert any("Night Run" in t for t in sent) and any("free" in t and "/go" in t for t in sent)

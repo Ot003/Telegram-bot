@@ -44,7 +44,8 @@ Commands:
 /reminders — upcoming reminders
 /memory — what I remember about you
 /voice always|auto|off — when I reply with voice
-/direct <idea> — make a narrated video (script, scenes, voiceover, edit)
+/direct <idea> — write a video script; /go makes it
+/quality draft|standard|cinematic — video look (and cost)
 /reset — start a fresh conversation (memories, tasks and reminders are kept)"""
 
 
@@ -59,6 +60,7 @@ class Bot:
         self._chat_locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._seen_updates: OrderedDict[int, None] = OrderedDict()
         self._tasks: set[asyncio.Task] = set()
+        self._pending_videos: dict[int, Any] = {}  # chat_id -> Production waiting for /go
 
     # ---------- entry points ----------
     def submit(self, update: dict[str, Any]) -> None:
@@ -267,7 +269,22 @@ class Bot:
                 await self.tg.send_text(chat_id, "Tell me the video: <code>/direct a 30-second trailer about a "
                                                  "street racer chasing one last win</code>")
             else:
-                self._spawn(self.direct_video(chat_id, raw_arg))
+                self._spawn(self.plan_video(chat_id, raw_arg))
+        elif cmd == "/go":
+            if chat_id not in self._pending_videos:
+                await self.tg.send_text(chat_id, "No script waiting. Start with /direct &lt;your idea&gt;.")
+            else:
+                self._spawn(self.render_video(chat_id, self._pending_videos.pop(chat_id)))
+        elif cmd == "/quality":
+            from onntyme_media.config import QUALITIES
+            if arg not in QUALITIES:
+                await self.tg.send_text(chat_id, f"Video quality is <b>{self._media_settings(chat_id).quality}</b>.\n"
+                                                 "draft — free title cards, for checking the story\n"
+                                                 "standard — AI pictures with slow camera moves (cents)\n"
+                                                 "cinematic — AI video clips per scene (dollars)")
+            else:
+                self.storage.set_setting(chat_id, "media_quality", arg)
+                await self.tg.send_text(chat_id, f"Video quality: <b>{arg}</b>.")
         else:
             return False  # unknown command: let the assistant handle it as text
         return True
@@ -278,18 +295,42 @@ class Bot:
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
-    async def direct_video(self, chat_id: int, brief: str) -> None:
-        """Brief -> script -> scenes + voiceover -> edited video, sent back to the chat."""
-        from onntyme_media import make_video
+    def _media_settings(self, chat_id: int):
+        from dataclasses import replace
+        from onntyme_media.config import MediaSettings
+        base = MediaSettings()
+        return replace(base, quality=self.storage.get_setting(chat_id, "media_quality", base.quality))
 
-        async def progress(msg: str) -> None:
-            if "\n" in msg:  # the script: show it in full
-                await self.tg.send_text(chat_id, f"<pre>{html.escape(msg)}</pre>")
+    async def plan_video(self, chat_id: int, brief: str) -> None:
+        """Step 1, like Director Mode: write the script and show it with a cost estimate."""
+        from onntyme_media import plan_video
+        from onntyme_media.visuals import estimate_cost
+
+        ms = self._media_settings(chat_id)
+        await self.tg.send_text(chat_id, "🎬 Writing the script…")
+        try:
+            prod = await plan_video(brief, ms)
+        except Exception as e:
+            log.exception("Script failed")
+            await self.tg.send_text(chat_id, f"Sorry, I couldn't write the script: {html.escape(str(e))[:500]}")
+            return
+        self._pending_videos[chat_id] = prod
+        cost = estimate_cost(prod, ms)
+        price = "free" if cost == 0 else f"about ${cost:.2f} in AI generation"
+        await self.tg.send_text(chat_id, f"<pre>{html.escape(prod.script())}</pre>")
+        await self.tg.send_text(chat_id, f"Quality <b>{ms.quality}</b>, {price}.\n"
+                                         "Send /go to make it, /direct again to rewrite, or /quality to change the look.")
+
+    async def render_video(self, chat_id: int, prod) -> None:
+        """Step 2: scenes, voiceover and edit, then send the video."""
+        from onntyme_media import render_video
+
+        async def progress(_: str) -> None:
             await self.tg.send_typing(chat_id, "upload_video")
 
-        await self.tg.send_text(chat_id, "🎬 On it — writing the script first. A video takes a few minutes.")
+        await self.tg.send_text(chat_id, "Making it now. This takes a few minutes.")
         try:
-            result = await make_video(brief, progress=progress)
+            result = await render_video(prod, self._media_settings(chat_id), progress=progress)
         except Exception as e:
             log.exception("Video failed")
             await self.tg.send_text(chat_id, f"Sorry, the video failed: {html.escape(str(e))[:500]}")

@@ -17,6 +17,7 @@ from pathlib import Path
 from .config import MediaSettings
 from .director import Production
 from .pipeline import plan_video, render_video
+from .visuals import estimate_cost
 
 
 async def _print(msg: str) -> None:
@@ -30,7 +31,7 @@ def main(argv: list[str] | None = None) -> int:
         p = sub.add_parser(name)
         p.add_argument("source", help="the brief (make/plan) or a production.json (render)")
         p.add_argument("--aspect", choices=["9:16", "16:9", "1:1", "4:5"])
-        p.add_argument("--provider", choices=["cards", "fal"])
+        p.add_argument("--quality", choices=["draft", "standard", "cinematic"])
         p.add_argument("--voice", help="edge-tts voice, e.g. en-US-AriaNeural")
         p.add_argument("--music", help="background music file")
         if name != "render":
@@ -43,7 +44,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING)
 
     s = MediaSettings()
-    over = {k: v for k, v in {"aspect": args.aspect, "provider": args.provider, "narrator_voice": args.voice,
+    over = {k: v for k, v in {"aspect": args.aspect, "quality": args.quality, "narrator_voice": args.voice,
                               "music_path": getattr(args, "music", None),
                               "scenes": getattr(args, "scenes", None)}.items() if v}
     s = replace(s, **over)
@@ -54,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             prod = await plan_video(args.source, s)
             print(prod.script(), "\n", flush=True)
+            print(f"Quality: {s.quality}. Estimated AI cost: ${estimate_cost(prod, s):.2f}\n", flush=True)
             if args.cmd == "plan":
                 prod.save(Path(args.out))
                 print(f"Saved {args.out}. Edit it, then: python -m onntyme_media render {args.out}")

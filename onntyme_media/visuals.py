@@ -70,15 +70,20 @@ class FalProvider:
 
     def __init__(self, settings: MediaSettings, http: httpx.AsyncClient | None = None):
         if not settings.fal_key:
-            raise ProviderError("MEDIA_PROVIDER=fal needs FAL_KEY (create one at https://fal.ai/dashboard/keys).")
+            raise ProviderError("AI pictures need FAL_KEY (create one at https://fal.ai/dashboard/keys).")
         self.s = settings
         self.http = http or httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=15.0))
         self.headers = {"Authorization": f"Key {settings.fal_key}"}
         self.refs: dict[str, str] = {}  # character name -> reference image URL
 
-    async def run(self, model: str, payload: dict, poll_every: float = 3.0, max_wait: float = 900.0) -> dict:
-        """Submit to fal's queue and wait for the result."""
+    async def run(self, model: str, payload: dict, poll_every: float = 3.0, max_wait: float = 900.0,
+                  minimal: dict | None = None) -> dict:
+        """Submit to fal's queue and wait for the result. If fal rejects the inputs (422) and a
+        `minimal` payload is given, retry once with just that."""
         r = await self.http.post(f"https://queue.fal.run/{model}", json=payload, headers=self.headers)
+        if r.status_code == 422 and minimal:
+            log.warning("fal %s rejected %s; retrying with minimal inputs", model, r.text[:200])
+            r = await self.http.post(f"https://queue.fal.run/{model}", json=minimal, headers=self.headers)
         if r.status_code >= 400:
             raise ProviderError(f"fal {model} rejected the request: {r.status_code} {r.text[:300]}")
         job = r.json()
@@ -126,18 +131,37 @@ class FalProvider:
     async def render(self, prod: Production, scene: Scene, index: int, work: Path) -> Path:
         refs = [self.refs[n] for n in scene.characters if n in self.refs]
         still_url = await self.image(shot_prompt(prod, scene), refs)
-        if not self.s.fal_video_model:
-            return await self.download(still_url, work / f"scene{index:02d}.png")
-        out = await self.run(self.s.fal_video_model, {
-            "prompt": f"{scene.visual} Camera: {scene.camera}.",
-            "image_url": still_url,
-            "duration": "10" if scene.seconds > 7 else "5",
-            "aspect_ratio": self.s.aspect,
-        })
-        return await self.download(out["video"]["url"], work / f"scene{index:02d}.mp4")
+        still = await self.download(still_url, work / f"scene{index:02d}.png")
+        if self.s.quality != "cinematic" or not self.s.fal_video_model:
+            return still
+        motion = f"{scene.visual} Camera: {scene.camera}. Style: {prod.style}."
+        try:
+            out = await self.run(self.s.fal_video_model, {
+                "prompt": motion, "image_url": still_url, "duration": str(clip_seconds(scene.seconds)),
+                "resolution": self.s.fal_video_resolution, "aspect_ratio": self.s.aspect,
+            }, minimal={"prompt": motion, "image_url": still_url})
+            return await self.download(out["video"]["url"], work / f"scene{index:02d}.mp4")
+        except Exception as e:  # keep going with the still so the video still gets made
+            log.warning("Clip for scene %s failed (%s); using the still", index, e)
+            return still
 
     async def close(self) -> None:
         await self.http.aclose()
+
+
+def clip_seconds(seconds: float) -> int:
+    return int(min(max(round(seconds + 0.49), 4), 12))
+
+
+def estimate_cost(prod: Production, s: MediaSettings) -> float:
+    """Rough dollars for the AI visuals (script, voice and editing are free)."""
+    if s.quality == "draft":
+        return 0.0
+    images = len(prod.scenes) + (len(prod.characters) if s.fal_edit_model else 0)
+    cost = images * s.price_per_image
+    if s.quality == "cinematic" and s.fal_video_model:
+        cost += sum(clip_seconds(sc.seconds) for sc in prod.scenes) * s.price_per_video_second
+    return round(cost, 2)
 
 
 def _slug(text: str) -> str:
@@ -145,10 +169,10 @@ def _slug(text: str) -> str:
 
 
 def make_provider(settings: MediaSettings):
-    if settings.provider == "fal":
-        return FalProvider(settings)
-    if settings.provider == "cards":
-        if not shutil.which("ffmpeg"):
-            raise ProviderError("ffmpeg is required.")
+    if not shutil.which("ffmpeg"):
+        raise ProviderError("ffmpeg is required.")
+    if settings.quality == "draft":
         return CardProvider(settings.aspect)
-    raise ProviderError(f"Unknown MEDIA_PROVIDER {settings.provider!r}; use cards or fal.")
+    if settings.quality in ("standard", "cinematic"):
+        return FalProvider(settings)
+    raise ProviderError(f"Unknown quality {settings.quality!r}; use draft, standard or cinematic.")

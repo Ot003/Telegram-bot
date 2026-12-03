@@ -30,14 +30,19 @@ class MediaSettings:
     # Script writing: the same free Gemini key the assistant uses.
     gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY") or _env("GOOGLE_API_KEY"))
     gemini_model: str = field(default_factory=lambda: _env("MEDIA_GEMINI_MODEL", "gemini-flash-latest"))
-    # Pictures and clips: "cards" (free, offline title cards) or "fal" (AI images/video, paid per use).
-    provider: str = field(default_factory=lambda: _env("MEDIA_PROVIDER", "fal" if _env("FAL_KEY") else "cards"))
+    # draft = free title cards; standard = AI pictures with a slow zoom; cinematic = AI video clips per scene.
+    quality: str = field(default_factory=lambda: _env("MEDIA_QUALITY", "cinematic" if _env("FAL_KEY") else "draft"))
     fal_key: str = field(default_factory=lambda: _env("FAL_KEY"))
     fal_image_model: str = field(default_factory=lambda: _env("FAL_IMAGE_MODEL", "fal-ai/flux/schnell"))
     # Takes character reference images, so the same faces appear in every scene. Empty = don't use refs.
     fal_edit_model: str = field(default_factory=lambda: _env("FAL_EDIT_MODEL", "fal-ai/nano-banana/edit"))
-    # Image-to-video model. Empty = keep stills and animate them with a slow zoom (much cheaper).
-    fal_video_model: str = field(default_factory=lambda: _env("FAL_VIDEO_MODEL"))
+    # Image-to-video model used at cinematic quality.
+    fal_video_model: str = field(default_factory=lambda: _env(
+        "FAL_VIDEO_MODEL", "bytedance/seedance-2.0/fast/image-to-video"))
+    fal_video_resolution: str = field(default_factory=lambda: _env("FAL_VIDEO_RESOLUTION", "720p"))
+    # For the cost estimate shown before rendering. Check fal.ai model pages for current prices.
+    price_per_image: float = field(default_factory=lambda: float(_env("FAL_IMAGE_PRICE", "0.04")))
+    price_per_video_second: float = field(default_factory=lambda: float(_env("FAL_VIDEO_PRICE_PER_SECOND", "0.25")))
     # Narration voice; any edge-tts voice (list them with: edge-tts --list-voices).
     narrator_voice: str = field(default_factory=lambda: _env("MEDIA_VOICE") or _env("TTS_VOICE", "en-US-GuyNeural"))
     aspect: str = field(default_factory=lambda: _env("MEDIA_ASPECT", "9:16"))
@@ -46,6 +51,8 @@ class MediaSettings:
     # Optional background music file mixed quietly under the narration.
     music_path: str = field(default_factory=lambda: _env("MEDIA_MUSIC"))
 
+
+QUALITIES = ("draft", "standard", "cinematic")
 
 ASPECTS = {"9:16": (720, 1280), "16:9": (1280, 720), "1:1": (1080, 1080), "4:5": (864, 1080)}
 
