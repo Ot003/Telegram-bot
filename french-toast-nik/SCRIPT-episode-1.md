@@ -4,6 +4,8 @@
 **Setting:** a cul-de-sac in a small Wisconsin town, and the big stone mansion in the forest at the edge of town.
 
 ## Characters
+**Outfits are locked. See `CHARACTER-BIBLE.md` for exactly what each character wears.**
+
 - **French Toast Nik**: messy brown hair, round glasses, grey "FRENCH TOAST" hoodie, jeans, black-and-white sneakers, blue bike. Never quits.
 - **Missy Maple** (brown hair, pink outfit and skates) and **Nikki Maple** (blond hair, purple outfit and skates): twins with matching maple-leaf outfits. Sweet, kind, and they always believe in Nik.
 - **Jacob**: the older brother at the stone mansion. Show-off, great on a bike. Nik's rival.
