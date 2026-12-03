@@ -20,6 +20,8 @@ from .telegram import Telegram
 from .tools import fmt_local, next_occurrence, user_tz
 from .voice import Voice, VoiceUnavailable
 
+TELEGRAM_VIDEO_LIMIT = 50 * 1024 * 1024  # bots can upload up to 50 MB
+
 log = logging.getLogger(__name__)
 
 MAX_INLINE_FILE_BYTES = 20 * 1024 * 1024  # Telegram bots can download up to 20 MB
@@ -42,6 +44,7 @@ Commands:
 /reminders — upcoming reminders
 /memory — what I remember about you
 /voice always|auto|off — when I reply with voice
+/direct <idea> — make a narrated video (script, scenes, voiceover, edit)
 /reset — start a fresh conversation (memories, tasks and reminders are kept)"""
 
 
@@ -226,7 +229,8 @@ class Bot:
     async def handle_command(self, chat_id: int, text: str) -> bool:
         cmd, _, arg = text.partition(" ")
         cmd = cmd.split("@")[0].lower()
-        arg = arg.strip().lower()
+        raw_arg = arg.strip()
+        arg = raw_arg.lower()
         tz = user_tz(self.storage, chat_id, self.settings.default_timezone)
 
         if cmd in ("/start", "/help"):
@@ -258,9 +262,43 @@ class Bot:
             else:
                 self.storage.set_setting(chat_id, "voice", arg)
                 await self.tg.send_text(chat_id, f"Voice replies: <b>{arg}</b>.")
+        elif cmd == "/direct":
+            if not raw_arg:
+                await self.tg.send_text(chat_id, "Tell me the video: <code>/direct a 30-second trailer about a "
+                                                 "street racer chasing one last win</code>")
+            else:
+                self._spawn(self.direct_video(chat_id, raw_arg))
         else:
             return False  # unknown command: let the assistant handle it as text
         return True
+
+    # ---------- OnnTyme Media ----------
+    def _spawn(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def direct_video(self, chat_id: int, brief: str) -> None:
+        """Brief -> script -> scenes + voiceover -> edited video, sent back to the chat."""
+        from onntyme_media import make_video
+
+        async def progress(msg: str) -> None:
+            if "\n" in msg:  # the script: show it in full
+                await self.tg.send_text(chat_id, f"<pre>{html.escape(msg)}</pre>")
+            await self.tg.send_typing(chat_id, "upload_video")
+
+        await self.tg.send_text(chat_id, "🎬 On it — writing the script first. A video takes a few minutes.")
+        try:
+            result = await make_video(brief, progress=progress)
+        except Exception as e:
+            log.exception("Video failed")
+            await self.tg.send_text(chat_id, f"Sorry, the video failed: {html.escape(str(e))[:500]}")
+            return
+        if result.video.stat().st_size > TELEGRAM_VIDEO_LIMIT:
+            await self.tg.send_text(chat_id, f"Done, but it's over Telegram's 50 MB limit. Saved at "
+                                             f"<code>{html.escape(str(result.video))}</code>.")
+            return
+        await self.tg.send_video(chat_id, str(result.video), caption=result.production.title)
 
     # ---------- reminders ----------
     async def reminder_loop(self, interval: float = 15.0) -> None:
