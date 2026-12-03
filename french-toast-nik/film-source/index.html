@@ -1,0 +1,296 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="/core/fonts/fonts.css">
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+</head><body><canvas id="c"></canvas>
+<script>
+// French Toast Nik — "The Swerve Hop" (pilot short). Picture = the owner's own clips + code-drawn graphics.
+const W = innerWidth, H = innerHeight, V = H > W;           // V: vertical 9:16 master
+const cv = document.getElementById('c'); cv.width = W; cv.height = H;
+const g = cv.getContext('2d');
+const U = Math.min(W, H) / 1080;                              // layout unit
+const FPS = 24;
+
+// ---- edit decision list (output seconds) ----
+// src: frame folder, a=neighborhood ride (720x720), b=story clip (720x1280), c=park practice (588x1278, letterboxed)
+const SEG = [
+  { src: 'a', s0: 0,    s1: 12.875, n: 309 },
+  { src: 'b', s0: 0,    s1: 30.25,  n: 1592 },
+  { src: 'c', s0: 0,    s1: 14.25,  n: 342, crop: [0, 124, 588, 1030] },
+  { src: 'b', s0: 33.4, s1: 66.3,   n: 1592 },
+  { src: 'a', s0: 0,    s1: 12.875, n: 309, endcard: true },
+];
+let t0 = 0; for (const s of SEG) { s.t0 = t0; s.t1 = t0 + (s.s1 - s.s0); t0 = s.t1; }
+window.DUR = +t0.toFixed(3);
+const segAt = t => SEG.find(s => t < s.t1) || SEG[SEG.length - 1];
+
+// ---- dialogue (output times; filled from voices/dur.json-free fixed lengths) ----
+const WHO = { n: ['NIK', '#ffcf5a'], m: ['MISSY', '#ff5fb4'], k: ['NIKKI', '#b57bff'], mk: ['MISSY & NIKKI', '#ff8fe0'] };
+const LINES = [
+  { id: 'n1', t: 13.3,  d: 2.3, who: 'n',  text: "Hmm... today I'm gonna land the swerve hop." },
+  { id: 'm1', t: 18.9,  d: 1.8, who: 'm',  text: "Nikki, hurry! Nik's outside!" },
+  { id: 'k1', t: 20.8,  d: 1.6, who: 'k',  text: "I'm coming, I'm coming!" },
+  { id: 'n2', t: 26.2,  d: 2.2, who: 'n',  text: "No hands. No feet. BOOM! Let's go!" },
+  { id: 'mk', t: 39.9,  d: 1.5, who: 'mk', text: "Go, Nik, go!" },
+  { id: 'k3', t: 41.5,  d: 1.5, who: 'k',  text: "You've got this, Nik!" },
+  { id: 'm3', t: 44.3,  d: 1.5, who: 'm',  text: "Let go on the way up..." },
+  { id: 'k4', t: 45.7,  d: 1.9, who: 'k',  text: "...and catch it on the way down!" },
+  { id: 'n3', t: 53.6,  d: 1.6, who: 'n',  text: "Whoa! I did it!" },
+  { id: 'n4', t: 70.3,  d: 2.6, who: 'n',  text: "This is it. The Swerve Hop Championship." },
+  { id: 'm4', t: 84.5,  d: 1.3, who: 'm',  text: "You did it, Nik!" },
+  { id: 'k5', t: 85.6,  d: 1.6, who: 'k',  text: "Champion!" },
+];
+// sound + graphic cues
+const C = SEG[2].t0, D = SEG[3].t0 - SEG[3].s0;               // D: output time = D + source time in clip b
+const AIR = [[C + 4.6, C + 9.4], [D + 55.0, D + 58.9]];         // "NO HANDS! NO FEET!"
+const BOOM = [C + 9.48, D + 59.25];
+const WIPES = SEG.slice(1).map(s => s.t0);                     // toast-slice wipe centred on each cut
+const CHAPTERS = [
+  { t: SEG[2].t0 + 0.3, d: 3.2, text: 'PRACTICE AT THE PARK' },
+  { t: SEG[3].t0 + 0.4, d: 3.6, text: 'THE STONE MANSION' },
+  { t: D + 48.6, d: 3.4, text: 'SWERVE HOP CHAMPIONSHIP' },
+];
+const CHAMP = D + 60.6;                                        // "SWERVE HOP CHAMPION!" title
+window.EV = [
+  ...LINES.map(l => ({ t: l.t, type: 'voice', id: l.id })),
+  ...BOOM.map(t => ({ t, type: 'boom' })),
+  ...WIPES.map(t => ({ t: t - 0.35, type: 'whoosh' })),
+  ...AIR.map(a => ({ t: a[0], type: 'air' })),
+  { t: CHAMP, type: 'cheer' },
+];
+
+// ---- helpers ----
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const ease = x => (x = clamp(x), x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
+const back = x => { x = clamp(x); const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+const elastic = x => { x = clamp(x); return x === 0 ? 0 : x === 1 ? 1 : Math.pow(2, -10 * x) * Math.sin((x * 10 - .75) * (2 * Math.PI / 3)) + 1; };
+const env = (t, a, b, fi = .25, fo = .25) => clamp((t - a) / fi) * clamp((b - t) / fo);
+const FONT = (px, w = 700) => `${w} ${Math.round(px)}px Fredoka, 'Arial Rounded MT Bold', sans-serif`;
+
+const cache = new Map();
+function img(src, i) {
+  const k = src + i; if (cache.has(k)) return cache.get(k);
+  const p = new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej;
+    im.src = `frames/${src}/${String(i).padStart(4, '0')}.jpg`; });
+  cache.set(k, p); if (cache.size > 64) cache.delete(cache.keys().next().value); return p;
+}
+function frameOf(s, t) { const st = s.s0 + (t - s.t0); return Math.min(s.n, Math.max(1, Math.floor(st * FPS) + 1)); }
+
+// draw a source image: cover (vertical) or blurred fill + contain-ish (horizontal)
+function drawPlate(im, s, t, opts = {}) {
+  const [sx, sy, sw, sh] = s.crop || [0, 0, im.width, im.height];
+  const st = s.s0 + (t - s.t0);
+  // gentle push-in per segment + special zoom on the clip-b finale to keep the AI banner out of frame
+  let z = 1 + 0.035 * ease((t - s.t0) / Math.max(1, s.t1 - s.t0)), ay = 0.5;
+  if (s === SEG[3] && st > 58.9) { z = 1 + 0.32 * ease((st - 58.9) / 0.5); ay = 1; }
+  if (opts.endcard) z = 1.08;
+  const cover = (bw, bh, zz, anchorY) => {
+    const k = Math.max(bw / sw, bh / sh) * zz, dw = sw * k, dh = sh * k;
+    return [(bw - dw) / 2, (bh - dh) * anchorY, dw, dh];
+  };
+  if (V) {
+    const [x, y, w, h] = cover(W, H, z, ay); g.drawImage(im, sx, sy, sw, sh, x, y, w, h);
+  } else {
+    g.save(); g.filter = 'blur(34px) brightness(0.55) saturate(1.3)';
+    const [bx, by, bw, bh] = cover(W, H, 1.15, .5); g.drawImage(im, sx, sy, sw, sh, bx, by, bw, bh); g.restore();
+    // centre panel: 9:16-ish window at full height
+    const ph = H, pw = Math.min(W, ph * (s.src === 'a' ? 1 : 0.5625));
+    const px = (W - pw) / 2;
+    g.save(); g.beginPath(); roundRect(px, 0, pw, ph, 0); g.clip();
+    const [x, y, w, h] = cover(pw, ph, z, ay); g.drawImage(im, sx, sy, sw, sh, px + x, y, w, h); g.restore();
+    // soft edge shadow
+    const gr = g.createLinearGradient(px - 40 * U, 0, px, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.45)');
+    g.fillStyle = gr; g.fillRect(px - 40 * U, 0, 40 * U, H);
+    const gr2 = g.createLinearGradient(px + pw, 0, px + pw + 40 * U, 0); gr2.addColorStop(0, 'rgba(0,0,0,.45)'); gr2.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr2; g.fillRect(px + pw, 0, 40 * U, H);
+  }
+}
+function roundRect(x, y, w, h, r) { g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+// outlined cartoon text
+function ctext(str, x, y, px, fill, stroke = '#3b1f0a', sw = 0.16, align = 'center', rot = 0, sc = 1) {
+  g.save(); g.translate(x, y); g.rotate(rot); g.scale(sc, sc);
+  g.font = FONT(px); g.textAlign = align; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  g.lineWidth = px * sw * 2; g.strokeStyle = stroke; g.strokeText(str, 0, 0);
+  g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowOffsetY = px * .06; g.shadowBlur = px * .08;
+  if (typeof fill === 'function') fill = fill(px); g.fillStyle = fill; g.fillText(str, 0, 0);
+  g.restore();
+}
+const toastFill = px => { const gr = g.createLinearGradient(0, -px / 2, 0, px / 2); gr.addColorStop(0, '#fff1b8'); gr.addColorStop(.45, '#ffc93c'); gr.addColorStop(1, '#e08a1e'); return gr; };
+
+// toast slice shape centred at 0,0 with half-size r
+function toastPath(r) {
+  g.beginPath();
+  g.moveTo(-r * .82, r); g.lineTo(-r * .82, -r * .25);
+  g.bezierCurveTo(-r * 1.15, -r * .45, -r * 1.05, -r * 1.05, -r * .45, -r * 1.0);
+  g.bezierCurveTo(-r * .2, -r * 1.25, r * .2, -r * 1.25, r * .45, -r * 1.0);
+  g.bezierCurveTo(r * 1.05, -r * 1.05, r * 1.15, -r * .45, r * .82, -r * .25);
+  g.lineTo(r * .82, r); g.closePath();
+}
+function drawToast(x, y, r, rot) {
+  g.save(); g.translate(x, y); g.rotate(rot);
+  toastPath(r); g.fillStyle = '#a8581c'; g.fill();
+  g.save(); g.scale(.84, .86); g.translate(0, r * .06); toastPath(r); const gr = g.createRadialGradient(0, 0, r * .1, 0, 0, r * 1.2);
+  gr.addColorStop(0, '#ffe27a'); gr.addColorStop(.6, '#f7b23b'); gr.addColorStop(1, '#d98a24'); g.fillStyle = gr; g.fill(); g.restore();
+  // butter pat + syrup drip
+  g.fillStyle = 'rgba(255,246,194,.85)'; g.beginPath(); g.roundRect ? g.roundRect(-r * .22, -r * .32, r * .44, r * .34, r * .06) : g.rect(-r * .22, -r * .32, r * .44, r * .34); g.fill();
+  g.fillStyle = 'rgba(150,70,10,.55)'; g.beginPath(); g.ellipse(r * .3, r * .35, r * .14, r * .08, .4, 0, 7); g.fill();
+  g.restore();
+}
+
+// starburst
+function burst(x, y, r, n, c1, c2, rot) {
+  g.save(); g.translate(x, y); g.rotate(rot); g.beginPath();
+  for (let i = 0; i < n * 2; i++) { const a = i / (n * 2) * Math.PI * 2, rr = i % 2 ? r * .62 : r; g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+  g.closePath(); g.fillStyle = c1; g.fill(); g.lineWidth = r * .06; g.strokeStyle = c2; g.lineJoin = 'round'; g.stroke(); g.restore();
+}
+
+// ---- layers ----
+function titleCard(t) {                                   // intro logo over the jingle
+  if (t > 12.9) return;
+  const a = env(t, 0.5, 12.6, .3, .5);
+  if (a <= 0) return;
+  const cx = W / 2, cy = V ? H * 0.2 : H * 0.24;
+  const pop = elastic((t - 0.5) / 1.1);
+  g.save(); g.globalAlpha = a;
+  // glow plate
+  const gl = g.createRadialGradient(cx, cy, 10, cx, cy, 520 * U); gl.addColorStop(0, 'rgba(255,200,80,.35)'); gl.addColorStop(1, 'rgba(255,200,80,0)');
+  g.fillStyle = gl; g.fillRect(0, 0, W, H);
+  drawToast(cx, cy - 175 * U * pop, 70 * U * pop, Math.sin(t * 2.2) * .12);
+  ctext('FRENCH TOAST', cx, cy - 30 * U, 132 * U, toastFill, '#4a2208', .14, 'center', -0.03, pop);
+  ctext('NIK', cx, cy + 105 * U, 190 * U, toastFill, '#4a2208', .13, 'center', 0.03, back((t - 1.1) / .6));
+  // episode ribbon
+  const e = back((t - 2.6) / .6);
+  if (e > 0) {
+    g.save(); g.translate(cx, cy + 235 * U); g.scale(e, e);
+    const rw = 640 * U, rh = 84 * U; g.fillStyle = '#1e66d0'; g.beginPath(); roundRect(-rw / 2, -rh / 2, rw, rh, rh / 2); g.fill();
+    g.lineWidth = 6 * U; g.strokeStyle = '#fff'; g.stroke(); g.restore();
+    ctext('EPISODE 1 · THE SWERVE HOP', cx, cy + 236 * U, 44 * U * e, '#fff', '#0b2f66', .1);
+  }
+  g.restore();
+}
+function endCard(t) {
+  const s = SEG[4]; if (t < s.t0) return;
+  const lt = t - s.t0, a = clamp(lt / .4);
+  g.save(); g.globalAlpha = a * .55; g.fillStyle = '#2a1405'; g.fillRect(0, 0, W, H); g.restore();
+  const cx = W / 2, cy = H * (V ? .36 : .34), pop = elastic((lt - .2) / 1.1);
+  drawToast(cx, cy - 210 * U * pop, 78 * U * pop, Math.sin(t * 2) * .12);
+  ctext('FRENCH TOAST', cx, cy - 50 * U, 128 * U, toastFill, '#4a2208', .14, 'center', -0.03, pop);
+  ctext('NIK', cx, cy + 85 * U, 180 * U, toastFill, '#4a2208', .13, 'center', 0.03, back((lt - .7) / .6));
+  const f = back((lt - 1.6) / .6);
+  if (f > 0) ctext('Thanks for watching!', cx, cy + 230 * U, 62 * U * f, '#fff', '#3b1f0a', .14);
+  const h = back((lt - 2.4) / .6);
+  if (h > 0) {
+    g.save(); g.translate(cx, cy + 340 * U); g.scale(h, h);
+    const rw = 700 * U, rh = 96 * U; const gr = g.createLinearGradient(-rw / 2, 0, rw / 2, 0);
+    gr.addColorStop(0, '#ff5fb4'); gr.addColorStop(1, '#b57bff'); g.fillStyle = gr; g.beginPath(); roundRect(-rw / 2, -rh / 2, rw, rh, rh / 2); g.fill();
+    g.lineWidth = 6 * U; g.strokeStyle = '#fff'; g.stroke(); g.restore();
+    ctext('FOLLOW  @frenchtoastnick_003', cx, cy + 341 * U, 46 * U * h, '#fff', '#5a1d5e', .1);
+  }
+  const k = back((lt - 3.4) / .6);
+  if (k > 0) ctext('More episodes coming soon!', cx, cy + 460 * U, 52 * U * k, '#ffcf5a', '#3b1f0a', .14);
+}
+function captions(t) {
+  for (const l of LINES) {
+    const a = env(t, l.t - .08, l.t + l.d + .25, .12, .2); if (a <= 0) continue;
+    const [name, col] = WHO[l.who];
+    const y = V ? H * 0.80 : H * 0.84, maxW = V ? W * .88 : W * .62;
+    let px = (V ? 66 : 54) * U; g.font = FONT(px);
+    while (g.measureText(l.text).width > maxW - 60 * U && px > 30 * U) { px -= 2; g.font = FONT(px); }
+    const tw = g.measureText(l.text).width, bw = tw + 70 * U, bh = px * 1.55;
+    const s = .9 + .1 * back((t - l.t + .08) / .25);
+    g.save(); g.globalAlpha = a; g.translate(W / 2, y); g.scale(s, s);
+    g.fillStyle = 'rgba(255,255,255,.96)'; g.beginPath(); roundRect(-bw / 2, -bh / 2, bw, bh, bh / 2); g.fill();
+    g.lineWidth = 7 * U; g.strokeStyle = col; g.stroke();
+    // name tag
+    g.font = FONT(34 * U); const nw = g.measureText(name).width + 40 * U, nh = 50 * U;
+    g.fillStyle = col; g.beginPath(); roundRect(-bw / 2 + 26 * U, -bh / 2 - nh * .7, nw, nh, nh / 2); g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(name, -bw / 2 + 46 * U, -bh / 2 - nh * .7 + nh / 2 + 1);
+    g.font = FONT(px); g.fillStyle = '#2b1a10'; g.textAlign = 'center'; g.fillText(l.text, 0, 2 * U);
+    g.restore();
+  }
+}
+function chapters(t) {
+  for (const c of CHAPTERS) {
+    const lt = t - c.t; if (lt < 0 || lt > c.d) continue;
+    const inn = back(lt / .45), out = clamp((c.d - lt) / .35);
+    const x = V ? W / 2 : W / 2, y = V ? H * 0.12 : H * 0.1;
+    g.save(); g.globalAlpha = out; g.translate(x, y); g.rotate(-0.04); g.scale(inn, inn);
+    g.font = FONT(58 * U); const w = g.measureText(c.text).width + 80 * U, h = 96 * U;
+    g.fillStyle = '#ffcf3a'; g.beginPath(); roundRect(-w / 2, -h / 2, w, h, 22 * U); g.fill();
+    g.lineWidth = 8 * U; g.strokeStyle = '#4a2208'; g.stroke(); g.restore();
+    ctext(c.text, x, y, 58 * U * inn, '#4a2208', '#fff6d0', .06, 'center', -0.04);
+  }
+}
+function airText(t) {
+  for (const [a, b] of AIR) {
+    if (t < a || t > b + .2) continue;
+    const lt = t - a, out = clamp((b + .2 - t) / .25);
+    const y1 = V ? H * .17 : H * .16;
+    g.save(); g.globalAlpha = out;
+    const p1 = back(lt / .35), p2 = back((lt - .55) / .35);
+    if (p1 > 0) ctext('NO HANDS!', W / 2, y1, 120 * U, '#fff', '#e0337a', .13, 'center', -0.06 + Math.sin(t * 9) * .02, p1);
+    if (p2 > 0) ctext('NO FEET!', W / 2, y1 + 135 * U, 120 * U, '#fff', '#6b2fd6', .13, 'center', 0.05 + Math.sin(t * 9 + 1) * .02, p2);
+    g.restore();
+  }
+}
+function boom(t) {
+  for (const b of BOOM) {
+    const lt = t - b; if (lt < 0 || lt > 1.5) continue;
+    const s = elastic(lt / .5), out = clamp((1.5 - lt) / .3);
+    const x = W / 2, y = V ? H * .5 : H * .5;
+    g.save(); g.globalAlpha = out;
+    // white flash
+    if (lt < .12) { g.fillStyle = `rgba(255,255,255,${.7 * (1 - lt / .12)})`; g.fillRect(0, 0, W, H); }
+    // speed rays
+    g.save(); g.translate(x, y); for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2 + i * .37;
+      const r0 = 260 * U + lt * 900 * U, r1 = r0 + 160 * U; g.strokeStyle = i % 2 ? 'rgba(255,207,58,.9)' : 'rgba(255,255,255,.9)';
+      g.lineWidth = 10 * U; g.beginPath(); g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); g.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); g.stroke(); }
+    g.restore();
+    burst(x, y, 300 * U * s, 14, '#ffcf3a', '#4a2208', lt * .4);
+    burst(x, y, 225 * U * s, 14, '#ff6a2a', '#4a2208', -lt * .3 + .2);
+    ctext('BOOM!', x, y, 150 * U, '#fff', '#4a2208', .12, 'center', -0.08, s);
+    g.restore();
+  }
+}
+function champion(t) {
+  const lt = t - CHAMP, s4 = SEG[3]; if (lt < 0 || t > s4.t1) return;
+  const out = clamp((s4.t1 - t) / .4), y = V ? H * .6 : H * .56;
+  g.save(); g.globalAlpha = out;
+  // confetti
+  for (let i = 0; i < 90; i++) { const r = Math.sin(i * 91.7) * 43758.5453, fr = r - Math.floor(r);
+    const r2 = Math.sin(i * 12.9) * 9631.3, fr2 = r2 - Math.floor(r2);
+    const x = fr * W + Math.sin(lt * 2 + i) * 30 * U, yy = ((fr2 * H * 1.2 + lt * (180 + fr * 220) * U) % (H * 1.1)) - H * .05;
+    g.save(); g.translate(x, yy); g.rotate(lt * 4 + i); g.fillStyle = ['#ff5fb4', '#b57bff', '#ffcf3a', '#45c4ff', '#7be07b'][i % 5];
+    g.fillRect(-9 * U, -5 * U, 18 * U, 10 * U); g.restore(); }
+  const p = back(lt / .55);
+  ctext('SWERVE HOP', W / 2, y, 112 * U, toastFill, '#4a2208', .13, 'center', -0.04, p);
+  ctext('CHAMPION!', W / 2, y + 125 * U, 130 * U, toastFill, '#4a2208', .13, 'center', 0.03, back((lt - .35) / .55));
+  g.restore();
+}
+function wipes(t) {                                       // a giant slice of toast flies across each cut
+  for (const c of WIPES) {
+    const lt = (t - c) / .7 + .5; if (lt < 0 || lt > 1) continue;
+    const x = -W * .6 + lt * W * 2.2, y = H / 2 + Math.sin(lt * Math.PI) * -60 * U;
+    drawToast(x, y, Math.max(W, H) * .75, -0.3 + lt * .6);
+  }
+}
+function vignette() {
+  const gr = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .45, W / 2, H / 2, Math.max(W, H) * .78);
+  gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.28)'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+}
+
+window.render = async (t) => {
+  // the wipe hides the cut: during the second half of the wipe show the next segment
+  const s = segAt(t);
+  const im = await img(s.src, frameOf(s, t));
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = 'none';
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  drawPlate(im, s, t, { endcard: s.endcard });
+  vignette();
+  titleCard(t); chapters(t); airText(t); boom(t); champion(t); captions(t); endCard(t); wipes(t);
+  const fi = clamp(t / .35), fo = clamp((DUR - t) / .6);
+  if (fi < 1 || fo < 1) { g.fillStyle = `rgba(0,0,0,${1 - Math.min(fi, fo)})`; g.fillRect(0, 0, W, H); }
+};
+document.fonts.load(FONT(60)).then(() => document.fonts.ready).then(() => img('a', 1)).then(() => { window.READY = true; });
+</script></body></html>

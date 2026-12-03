@@ -3,3 +3,4 @@
 __pycache__/
 .pytest_cache/
 *.zip
+french-toast-nik/films/*.mp4

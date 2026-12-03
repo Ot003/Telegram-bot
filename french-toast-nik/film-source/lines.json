@@ -1,0 +1,15 @@
+[
+ {"id":"n1","text":"Hmm. Today... I'm gonna land the swerve hop.","voice":"am_puck","speed":0.95},
+ {"id":"m1","text":"Nikki, hurry! Nik's outside!","voice":"af_heart","speed":1.0},
+ {"id":"k1","text":"I'm coming, I'm coming!","voice":"af_bella","speed":1.0},
+ {"id":"n2","text":"No hands. No feet. Boom! Let's go!","voice":"am_puck","speed":1.0},
+ {"id":"m2","text":"Go, Nik, go!","voice":"af_heart","speed":1.0},
+ {"id":"k2","text":"Go, Nik, go!","voice":"af_bella","speed":1.0},
+ {"id":"k3","text":"You've got this, Nik!","voice":"af_bella","speed":1.0},
+ {"id":"m3","text":"Let go on the way up...","voice":"af_heart","speed":0.95},
+ {"id":"k4","text":"...and catch it on the way down!","voice":"af_bella","speed":0.95},
+ {"id":"n3","text":"Whoa! I did it!","voice":"am_puck","speed":1.0},
+ {"id":"n4","text":"This is it. The Swerve Hop Championship.","voice":"am_puck","speed":0.92},
+ {"id":"m4","text":"You did it, Nik!","voice":"af_heart","speed":1.0},
+ {"id":"k5","text":"Champion!","voice":"af_bella","speed":1.0}
+]
