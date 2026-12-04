@@ -14,6 +14,7 @@ from google.genai import errors as genai_errors
 from google.genai import types
 
 from .brain import Brain
+from .claude_brain import ClaudeBrain, wake_word
 from .rentals import format_results, today_local
 from .config import Settings
 from .storage import Storage
@@ -38,6 +39,7 @@ I can:
 • read photos, PDFs and text files
 • reply with voice
 • hunt for apartments and send you new listings every day
+• hand you over to 003, my partner: start a message with "003" to talk to 003, and say my name to come back
 
 Commands:
 /tasks — your to-do list
@@ -51,12 +53,15 @@ Commands:
 
 class Bot:
     def __init__(self, settings: Settings, storage: Storage | None = None, telegram: Telegram | None = None,
-                 brain: Brain | None = None, voice: Voice | None = None):
+                 brain: Brain | None = None, voice: Voice | None = None,
+                 claude: ClaudeBrain | None = None):
         self.settings = settings
         self.storage = storage or Storage(settings.db_path)
         self.tg = telegram or Telegram(settings.telegram_token)
         self.brain = brain or Brain(settings, self.storage)
         self.voice = voice or Voice(settings.tts_voice)
+        self.claude = claude or (ClaudeBrain(settings, self.storage, self.brain) if settings.anthropic_api_key else None)
+        self.brain.partner = self.claude
         self._chat_locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._seen_updates: OrderedDict[int, None] = OrderedDict()
         self._tasks: set[asyncio.Task] = set()
@@ -154,6 +159,36 @@ class Bot:
                                                  "that type of message isn't something I can open yet.")
                 return
 
+            who, stripped = wake_word(text)
+            if who:
+                self.storage.set_setting(chat_id, "active_assistant", who)
+                text = stripped
+            active = self.storage.get_setting(chat_id, "active_assistant", "onntyme")
+            if who and not text and not attachments:
+                typing.cancel()
+                if who == "003" and not self.claude:
+                    self.storage.set_setting(chat_id, "active_assistant", "onntyme")
+                    await self.tg.send_text(chat_id, "003 isn't switched on yet: the server needs an "
+                                                     "ANTHROPIC_API_KEY. You're still talking to "
+                                                     f"{html.escape(self.settings.assistant_name)}.")
+                else:
+                    name = "003" if who == "003" else self.settings.assistant_name
+                    hello = f"{html.escape(name)} here. What do you need?"
+                    await self.tg.send_text(chat_id, f"<b>003:</b> {hello}" if who == "003" else hello)
+                    await self._maybe_speak(chat_id, hello, via_voice,
+                                            self.settings.claude_tts_voice if who == "003" else None)
+                return
+            if active == "003" and self.claude and not attachments:
+                reply = await self.claude.respond(chat_id, text, user_name=user.get("first_name"),
+                                                  via_voice=via_voice)
+                typing.cancel()
+                await self.tg.send_text(chat_id, f"<b>003:</b> {reply}",
+                                        reply_to=msg.get("message_id") if via_voice else None)
+                await self._maybe_speak(chat_id, reply, via_voice, self.settings.claude_tts_voice)
+                return
+            if active == "003" and not self.claude:
+                self.storage.set_setting(chat_id, "active_assistant", "onntyme")
+                text = f"{text}\n(The user asked for 003, but 003 isn't set up: tell them it needs an ANTHROPIC_API_KEY.)"
             try:
                 reply = await self.brain.respond(
                     chat_id, text, user_name=user.get("first_name"), attachments=attachments, via_voice=via_voice
@@ -207,13 +242,13 @@ class Bot:
             notes.append(f"(The user shared their location: {loc['latitude']}, {loc['longitude']}.)")
         return blocks, "\n".join(notes)
 
-    async def _maybe_speak(self, chat_id: int, reply: str, via_voice: bool) -> None:
+    async def _maybe_speak(self, chat_id: int, reply: str, via_voice: bool, voice: str | None = None) -> None:
         mode = self.storage.get_setting(chat_id, "voice", "auto")
         if mode == "off" or (mode == "auto" and not via_voice):
             return
         try:
             await self.tg.send_typing(chat_id, "record_voice")
-            audio, filename, mime = await self.voice.synthesize(reply)
+            audio, filename, mime = await self.voice.synthesize(reply, voice)
             await self.tg.send_voice(chat_id, audio, filename, mime)
         except VoiceUnavailable as e:
             log.info("No voice reply: %s", e)

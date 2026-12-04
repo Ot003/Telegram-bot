@@ -127,6 +127,15 @@ CUSTOM_TOOLS: list[dict[str, Any]] = [
         }),
     },
     {
+        "name": "ask_003",
+        "description": "Ask 003 (your partner assistant, powered by Claude) for help with something hard: deep "
+                       "reasoning, careful writing, tricky planning, code. You get 003's answer back to use in "
+                       "your reply. Only when it would clearly help.",
+        "input_schema": _schema({"question": {"type": "string", "description": "Self-contained question, "
+                                                                               "with the context 003 needs."}},
+                                ["question"]),
+    },
+    {
         "name": "set_voice_replies",
         "description": "Change when you answer with a voice message: 'always', 'auto' (only when the user sent "
                        "voice) or 'off'.",

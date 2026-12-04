@@ -53,6 +53,15 @@ CREATE TABLE IF NOT EXISTS chat_settings (
 
 -- Things that happened between turns (e.g. a reminder fired) that the assistant
 -- should hear about with the user's next message.
+-- 003's (Claude) conversation, kept separately because it uses Anthropic's message format.
+CREATE TABLE IF NOT EXISTS claude_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER NOT NULL,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_claude_messages_chat ON claude_messages(chat_id, id);
+
 -- Rental listings already shown to a chat, so alerts only report new ones.
 CREATE TABLE IF NOT EXISTS rentals_seen (
     chat_id INTEGER NOT NULL,
@@ -108,6 +117,21 @@ class Storage:
 
     def clear_history(self, chat_id: int) -> None:
         self._exec("DELETE FROM messages WHERE chat_id=?", (chat_id,))
+
+    # ---- 003's conversation (Anthropic format) ----
+    def load_claude_history(self, chat_id: int) -> list[dict[str, Any]]:
+        rows = self._all("SELECT role, content FROM claude_messages WHERE chat_id=? ORDER BY id", (chat_id,))
+        return [{"role": r["role"], "content": json.loads(r["content"])} for r in rows]
+
+    def append_claude_message(self, chat_id: int, role: str, content: Any) -> None:
+        self._exec("INSERT INTO claude_messages (chat_id, role, content) VALUES (?, ?, ?)",
+                   (chat_id, role, json.dumps(content)))
+
+    def claude_history_length(self, chat_id: int) -> int:
+        return self._all("SELECT COUNT(*) AS n FROM claude_messages WHERE chat_id=?", (chat_id,))[0]["n"]
+
+    def clear_claude_history(self, chat_id: int) -> None:
+        self._exec("DELETE FROM claude_messages WHERE chat_id=?", (chat_id,))
 
     # ---- memories ----
     def add_memory(self, chat_id: int, fact: str) -> int:
