@@ -27,7 +27,7 @@ This gets the bot running 24/7 at no cost. You only need a phone or computer bro
 Free Render forgets which listings it already showed you each time it restarts, so the first alert after a restart may repeat some listings.
 
 ## Good to know
-- **Time zone.** The default is `America/New_York`. Change `DEFAULT_TIMEZONE` under **Environment**, or just tell the bot where you live.
+- **Time zone.** The default is `America/Chicago`. Change `DEFAULT_TIMEZONE` under **Environment**, or just tell the bot where you live.
 - **Staying awake.** Free Render apps normally sleep after 15 quiet minutes. The bot pings itself every 10 minutes so reminders still go off. Render's free 750 hours a month covers a full month of one app.
 - **Saved data.** Free Render has no permanent disk. Memories, tasks and reminders are wiped when Render restarts or redeploys the app. Ask Claude to add a free database if you want them kept for good.
 - **Free usage limits.** Gemini's free tier caps how many messages you can send per day. If the bot hits the cap, it tells you to try again later.

@@ -17,6 +17,6 @@ services:
       - key: RENTAL_ALERT_CHAT_IDS
         sync: false        # your Telegram user id, for the daily rental alert
       - key: DEFAULT_TIMEZONE
-        value: America/New_York
+        value: America/Chicago
       - key: ASSISTANT_NAME
         value: OnnTyme
