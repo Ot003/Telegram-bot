@@ -12,6 +12,8 @@ A personal assistant you talk to on Telegram. You can type to it or send voice n
 
 - **Apartment hunting.** `/rentals` searches Craigslist (and Facebook Marketplace, with a ScrapeCreators key) for studios and 1-bedrooms under your max rent, lower units and private owners first, with close calls marked *option B*. It can also send you new listings every morning.
 
+- **Two assistants, one chat.** Start a message with "003" (or say "double-oh-three" in a voice note) to talk to 003, a second assistant running on Claude. Say the bot's name, for example "OnnTyme, …", to switch back. Whoever you talked to last keeps answering until you say the other name. Both share memories, the to-do list, reminders and rental alerts, and each is told what the other just discussed. OnnTyme can also ask 003 for help with hard questions on its own. 003 needs `ANTHROPIC_API_KEY`, and each assistant replies in its own voice.
+
 Commands: `/tasks`, `/reminders`, `/memory`, `/voice`, `/rentals`, `/reset`, `/help`. Anything else, just say it.
 
 ## Setup

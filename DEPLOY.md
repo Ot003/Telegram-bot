@@ -26,6 +26,11 @@ This gets the bot running 24/7 at no cost. You only need a phone or computer bro
 
 Free Render forgets which listings it already showed you each time it restarts, so the first alert after a restart may repeat some listings.
 
+## Turning on 003 (Claude)
+1. Go to <https://console.anthropic.com> → **API Keys** → **Create Key**, and add a few dollars of credit under **Billing**.
+2. In Render → **Environment**, add `ANTHROPIC_API_KEY` with that key, then save.
+3. In Telegram, say "003, are you there?" To switch back, say "OnnTyme, …".
+
 ## Good to know
 - **Time zone.** The default is `America/Chicago`. Change `DEFAULT_TIMEZONE` under **Environment**, or just tell the bot where you live.
 - **Staying awake.** Free Render apps normally sleep after 15 quiet minutes. The bot pings itself every 10 minutes so reminders still go off. Render's free 750 hours a month covers a full month of one app.

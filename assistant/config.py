@@ -56,7 +56,14 @@ class Settings:
     assistant_name: str = field(default_factory=lambda: os.environ.get("ASSISTANT_NAME", "Ava"))
     default_timezone: str = field(default_factory=lambda: os.environ.get("DEFAULT_TIMEZONE", "UTC"))
     db_path: str = field(default_factory=lambda: os.environ.get("DB_PATH", "assistant.db"))
-    tts_voice: str = field(default_factory=lambda: os.environ.get("TTS_VOICE", "en-US-AriaNeural"))
+    # Free Microsoft neural voices (edge-tts). The "Multilingual" ones are the most natural-sounding.
+    tts_voice: str = field(default_factory=lambda: os.environ.get("TTS_VOICE", "en-US-AvaMultilingualNeural"))
+    # 003: a second assistant on Claude. Say "003, ..." in the chat. Needs an Anthropic API key
+    # (console.anthropic.com, pay as you go). Without one, 003 is simply off.
+    anthropic_api_key: str = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY", ""))
+    claude_model: str = field(default_factory=lambda: os.environ.get("CLAUDE_MODEL", "claude-opus-5-5"))
+    claude_tts_voice: str = field(default_factory=lambda: os.environ.get("CLAUDE_TTS_VOICE",
+                                                                         "en-US-AndrewMultilingualNeural"))
     # How many recent messages Gemini sees each turn (older ones stay in the database).
     context_messages: int = field(default_factory=lambda: int(os.environ.get("CONTEXT_MESSAGES", "40")))
     # Start a fresh conversation after this many stored messages (long-term memories survive).

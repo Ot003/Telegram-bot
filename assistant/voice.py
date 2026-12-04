@@ -37,7 +37,7 @@ class Voice:
         text = re.sub(r"\n{2,}", ". ", text)
         return text.strip()[:MAX_TTS_CHARS]
 
-    async def synthesize(self, text: str) -> tuple[bytes, str, str]:
+    async def synthesize(self, text: str, voice: str | None = None) -> tuple[bytes, str, str]:
         """Returns (audio_bytes, filename, mime). OGG/Opus when ffmpeg is available, else MP3."""
         try:
             import edge_tts  # type: ignore
@@ -49,7 +49,7 @@ class Voice:
             raise VoiceUnavailable("Nothing to say aloud.")
         with tempfile.TemporaryDirectory() as tmp:
             mp3 = Path(tmp) / "reply.mp3"
-            await edge_tts.Communicate(spoken, self.tts_voice).save(str(mp3))
+            await edge_tts.Communicate(spoken, voice or self.tts_voice).save(str(mp3))
             if shutil.which("ffmpeg"):
                 ogg = Path(tmp) / "reply.ogg"
                 proc = await asyncio.create_subprocess_exec(
