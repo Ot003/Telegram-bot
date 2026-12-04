@@ -19,6 +19,13 @@ This gets the bot running 24/7 at no cost. You only need a phone or computer bro
 6. Message your bot on Telegram, say "hi", and it answers.
 7. Lock the bot to you. Open the service in Render → **Environment** → set `ALLOWED_USER_IDS` to your Telegram user id. To find your id, message **@userinfobot** on Telegram and it replies with it. Save, and Render restarts the bot.
 
+## Daily apartment alerts
+1. In Render → your service → **Environment**, add `RENTAL_ALERT_CHAT_IDS` and set it to your Telegram user id (the same number as `ALLOWED_USER_IDS`).
+2. Optional, for Facebook Marketplace: sign up at <https://scrapecreators.com>, copy your API key and add it as `SCRAPECREATORS_API_KEY`.
+3. Save. Every morning at 8:00 your time (`RENTAL_ALERT_HOUR`), the bot messages you any new listings. Send `/rentals` anytime to see current listings.
+
+Free Render forgets which listings it already showed you each time it restarts, so the first alert after a restart may repeat some listings.
+
 ## Good to know
 - **Time zone.** The default is `America/New_York`. Change `DEFAULT_TIMEZONE` under **Environment**, or just tell the bot where you live.
 - **Staying awake.** Free Render apps normally sleep after 15 quiet minutes. The bot pings itself every 10 minutes so reminders still go off. Render's free 750 hours a month covers a full month of one app.

@@ -64,5 +64,34 @@ class Settings:
         default_factory=lambda: int(os.environ.get("MAX_HISTORY_MESSAGES", "400"))
     )
 
+    # ---- rental search (/rentals) ----
+    # Facebook Marketplace via ScrapeCreators (https://scrapecreators.com). Optional: without it,
+    # only Craigslist is searched. Each Marketplace query costs 1 ScrapeCreators credit.
+    scrapecreators_api_key: str = field(default_factory=lambda: os.environ.get("SCRAPECREATORS_API_KEY", ""))
+    # Craigslist city subdomain, e.g. greenbay for greenbay.craigslist.org
+    craigslist_site: str = field(default_factory=lambda: os.environ.get("RENTALS_CRAIGSLIST_SITE", "greenbay"))
+    # Centre of the search: ZIP for Craigslist, coordinates for Marketplace (default: Humboldt Rd /
+    # Mount Mary Dr, east Green Bay).
+    rentals_postal: str = field(default_factory=lambda: os.environ.get("RENTALS_POSTAL", "54311"))
+    rentals_lat: float = field(default_factory=lambda: float(os.environ.get("RENTALS_LAT", "44.5225")))
+    rentals_lng: float = field(default_factory=lambda: float(os.environ.get("RENTALS_LNG", "-87.955")))
+    rentals_radius_miles: float = field(default_factory=lambda: float(os.environ.get("RENTALS_RADIUS_MILES", "8")))
+    rentals_max_price: int = field(default_factory=lambda: int(os.environ.get("RENTALS_MAX_PRICE", "1000")))
+    # Words that mark a listing as being in the preferred neighbourhood (ranked higher).
+    rentals_area_words: list[str] = field(default_factory=lambda: [w.strip().lower() for w in os.environ.get(
+        "RENTALS_AREA_WORDS",
+        "humboldt,mount mary,mt mary,st ann,st. ann,saint ann,st anne,st. anne,saint anne,st anthony,"
+        "st. anthony,baird creek,bellevue,east side,eastside,54311,nicolet,uwgb,finger rd,laverne,mossy oak",
+    ).split(",") if w.strip()])
+    rentals_fb_queries: list[str] = field(default_factory=lambda: [q.strip() for q in os.environ.get(
+        "RENTALS_FB_QUERIES", "apartment for rent,1 bedroom for rent,lower duplex for rent").split(",") if q.strip()])
+    # Daily alerts: these chats get new listings every day at RENTAL_ALERT_HOUR (their local time),
+    # unless they send /rentals off. Usually your own Telegram user id. Survives restarts, unlike
+    # turning alerts on with /rentals on (which is stored in the database).
+    rental_alert_chat_ids: set[int] = field(
+        default_factory=lambda: _int_set(os.environ.get("RENTAL_ALERT_CHAT_IDS", ""))
+    )
+    rental_alert_hour: int = field(default_factory=lambda: int(os.environ.get("RENTAL_ALERT_HOUR", "8")))
+
 
 settings = Settings()

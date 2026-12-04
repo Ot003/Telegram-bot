@@ -38,7 +38,7 @@ async def lifespan(_app: FastAPI):
         log.warning("ALLOWED_USER_IDS is empty: ANYONE who finds this bot can use it (and your free quota).")
 
     bot = Bot(settings)
-    background = [asyncio.create_task(bot.reminder_loop())]
+    background = [asyncio.create_task(bot.reminder_loop()), asyncio.create_task(bot.rental_alert_loop())]
 
     if settings.keep_awake and settings.webhook_url:
         background.append(asyncio.create_task(keep_awake(bot, settings.webhook_url)))
