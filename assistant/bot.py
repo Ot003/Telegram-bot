@@ -14,6 +14,7 @@ from google.genai import errors as genai_errors
 from google.genai import types
 
 from .brain import Brain
+from .rentals import format_results, today_local
 from .config import Settings
 from .storage import Storage
 from .telegram import Telegram
@@ -36,12 +37,15 @@ I can:
 • remember things about you
 • read photos, PDFs and text files
 • reply with voice
+• hunt for apartments and send you new listings every day
 
 Commands:
 /tasks — your to-do list
 /reminders — upcoming reminders
 /memory — what I remember about you
 /voice always|auto|off — when I reply with voice
+/rentals — apartments for rent right now (/rentals new, /rentals all)
+/rentals on 8 — daily new-listing alert at 8:00 · /rentals off · /rentals max 950
 /reset — start a fresh conversation (memories, tasks and reminders are kept)"""
 
 
@@ -227,6 +231,9 @@ class Bot:
         cmd, _, arg = text.partition(" ")
         cmd = cmd.split("@")[0].lower()
         arg = arg.strip().lower()
+        if cmd == "/rentals":
+            await self.rentals_command(chat_id, arg)
+            return True
         tz = user_tz(self.storage, chat_id, self.settings.default_timezone)
 
         if cmd in ("/start", "/help"):
@@ -291,7 +298,106 @@ class Bot:
                 await self._maybe_speak(chat_id, f"Reminder: {r['text']}", True)
         return len(due)
 
+    # ---------- rentals ----------
+    async def rentals_command(self, chat_id: int, arg: str) -> None:
+        words = arg.split()
+        tz = user_tz(self.storage, chat_id, self.settings.default_timezone)
+        if words[:1] == ["off"]:
+            self.storage.set_setting(chat_id, "rentals_alert", "off")
+            await self.tg.send_text(chat_id, "Daily rental alerts are off. /rentals on turns them back on.")
+            return
+        if words[:1] == ["max"]:
+            try:
+                price = int(words[1].replace("$", "").replace(",", ""))
+                assert 200 <= price <= 20000
+            except (IndexError, ValueError, AssertionError):
+                await self.tg.send_text(chat_id, "Use it like <code>/rentals max 950</code>.")
+                return
+            self.storage.set_setting(chat_id, "rentals_max_price", str(price))
+            await self.tg.send_text(chat_id, f"Max rent set to <b>${price:,}</b>. I'll also show close calls up to "
+                                             f"${price + 100:,}, and 2-bedrooms up to ${price + 50:,}.")
+            return
+        if words[:1] == ["on"]:
+            hour = self.settings.rental_alert_hour
+            if len(words) > 1:
+                try:
+                    hour = int(words[1].split(":")[0])
+                    assert 0 <= hour <= 23
+                except (ValueError, AssertionError):
+                    await self.tg.send_text(chat_id, "Use it like <code>/rentals on 8</code> (hour 0-23).")
+                    return
+            self.storage.set_setting(chat_id, "rentals_alert", "on")
+            self.storage.set_setting(chat_id, "rentals_hour", str(hour))
+            self.storage.set_setting(chat_id, "rentals_last_alert", today_local(tz))
+            await self.tg.send_text(chat_id, f"Daily rental alerts are on: every day at <b>{hour:02d}:00</b> "
+                                             f"({tz.key}) I'll send listings I haven't shown you yet. "
+                                             "Here's what's up right now:")
+            await self.send_rentals(chat_id, only_new=False)
+            return
+        if words[:1] == ["status"]:
+            on = chat_id in self.rental_alert_chats()
+            hour = self.storage.get_setting(chat_id, "rentals_hour", str(self.settings.rental_alert_hour))
+            p = self.brain.rentals.prefs(chat_id)
+            fb = "on" if self.settings.scrapecreators_api_key else "off (no SCRAPECREATORS_API_KEY)"
+            await self.tg.send_text(chat_id, f"Daily alerts: <b>{'on at ' + hour + ':00' if on else 'off'}</b>\n"
+                                             f"Max rent: ${p.max_price:,} (close calls to ${p.stretch_price:,})\n"
+                                             f"Area: {self.settings.rentals_postal}, "
+                                             f"{self.settings.rentals_radius_miles:g} miles\n"
+                                             f"Craigslist: on · Facebook Marketplace: {fb}")
+            return
+        await self.send_rentals(chat_id, only_new=words[:1] == ["new"], limit=40 if words[:1] == ["all"] else 10)
+
+    async def send_rentals(self, chat_id: int, *, only_new: bool, limit: int = 10, alert: bool = False) -> int:
+        """Search, send the results, and remember them as seen. Returns how many listings were sent."""
+        if not alert:
+            await self.tg.send_typing(chat_id)
+        matches, notes = await self.brain.rentals.search(chat_id)
+        seen = self.storage.seen_rentals(chat_id)
+        new = [l for l in matches if l.id not in seen]
+        shown = new if only_new else matches
+        self.storage.mark_rentals_seen(chat_id, [l.id for l in matches])
+        if alert and not new:
+            return 0
+        if alert:
+            heading = f"🏠 {len(new)} new rental listing{'s' if len(new) != 1 else ''} today"
+        elif only_new:
+            heading = f"{len(new)} listing{'s' if len(new) != 1 else ''} you haven't seen"
+        else:
+            heading = f"{len(matches)} rentals matching your budget ({len(new)} new)"
+        await self.tg.send_text(chat_id, format_results(shown, heading, limit, notes))
+        return len(shown[:limit])
+
+    def rental_alert_chats(self) -> set[int]:
+        on = set(self.storage.chats_with_setting("rentals_alert", "on")) | self.settings.rental_alert_chat_ids
+        return on - set(self.storage.chats_with_setting("rentals_alert", "off"))
+
+    async def rental_alert_loop(self, interval: float = 300.0) -> None:
+        while True:
+            try:
+                await self.send_due_rental_alerts()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("Rental alert loop error")
+            await asyncio.sleep(interval)
+
+    async def send_due_rental_alerts(self) -> int:
+        sent = 0
+        for chat_id in self.rental_alert_chats():
+            tz = user_tz(self.storage, chat_id, self.settings.default_timezone)
+            hour = int(self.storage.get_setting(chat_id, "rentals_hour", str(self.settings.rental_alert_hour)))
+            today = today_local(tz)
+            if datetime.now(tz).hour < hour or self.storage.get_setting(chat_id, "rentals_last_alert") == today:
+                continue
+            self.storage.set_setting(chat_id, "rentals_last_alert", today)  # once a day, even if it fails
+            try:
+                sent += await self.send_rentals(chat_id, only_new=True, alert=True)
+            except Exception:
+                log.exception("Rental alert for chat %s failed", chat_id)
+        return sent
+
     async def close(self) -> None:
         for t in list(self._tasks):
             t.cancel()
+        await self.brain.rentals.close()
         await self.tg.close()

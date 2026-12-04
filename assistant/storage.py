@@ -53,6 +53,14 @@ CREATE TABLE IF NOT EXISTS chat_settings (
 
 -- Things that happened between turns (e.g. a reminder fired) that the assistant
 -- should hear about with the user's next message.
+-- Rental listings already shown to a chat, so alerts only report new ones.
+CREATE TABLE IF NOT EXISTS rentals_seen (
+    chat_id INTEGER NOT NULL,
+    listing_id TEXT NOT NULL,
+    seen_at TEXT NOT NULL,
+    PRIMARY KEY (chat_id, listing_id)
+);
+
 CREATE TABLE IF NOT EXISTS pending_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     chat_id INTEGER NOT NULL,
@@ -174,6 +182,23 @@ class Storage:
             "ON CONFLICT(chat_id, key) DO UPDATE SET value=excluded.value",
             (chat_id, key, value),
         )
+
+    def chats_with_setting(self, key: str, value: str) -> list[int]:
+        rows = self._all("SELECT chat_id FROM chat_settings WHERE key=? AND value=?", (key, value))
+        return [r["chat_id"] for r in rows]
+
+    # ---- rental listings already shown ----
+    def seen_rentals(self, chat_id: int) -> set[str]:
+        return {r["listing_id"] for r in self._all("SELECT listing_id FROM rentals_seen WHERE chat_id=?", (chat_id,))}
+
+    def mark_rentals_seen(self, chat_id: int, listing_ids: list[str]) -> None:
+        now = utcnow().isoformat()
+        with self._lock:
+            self._conn.executemany(
+                "INSERT OR IGNORE INTO rentals_seen (chat_id, listing_id, seen_at) VALUES (?, ?, ?)",
+                [(chat_id, i, now) for i in listing_ids],
+            )
+            self._conn.commit()
 
     # ---- pending events ----
     def add_event(self, chat_id: int, text: str) -> None:
