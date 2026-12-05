@@ -10,11 +10,13 @@ A personal assistant you talk to on Telegram. You can type to it or send voice n
 - **Read what you send.** Photos, PDFs and text files.
 - **Voice.** It transcribes your voice notes and replies with a voice message. By default it replies in voice only when you spoke to it. Change this with `/voice always|auto|off` or just ask it to.
 
+- **Make videos.** `/direct <idea>` writes a script, draws each scene, adds a voiceover and edits it all into one video with transitions. See [OnnTyme Media](onntyme_media/README.md).
+
 - **Apartment hunting.** `/rentals` searches Craigslist (and Facebook Marketplace, with a ScrapeCreators key) for studios and 1-bedrooms under your max rent, lower units and private owners first, with close calls marked *option B*. It can also send you new listings every morning.
 
 - **Two assistants, one chat.** Start a message with "003" (or say "double-oh-three" in a voice note) to talk to 003, a second assistant running on Claude. Say the bot's name, for example "OnnTyme, …", to switch back. Whoever you talked to last keeps answering until you say the other name. Both share memories, the to-do list, reminders and rental alerts, and each is told what the other just discussed. OnnTyme can also ask 003 for help with hard questions on its own. 003 needs `ANTHROPIC_API_KEY`, and each assistant replies in its own voice.
 
-Commands: `/tasks`, `/reminders`, `/memory`, `/voice`, `/rentals`, `/reset`, `/help`. Anything else, just say it.
+Commands: `/direct`, `/go`, `/quality`, `/engine`, `/tasks`, `/reminders`, `/memory`, `/voice`, `/rentals`, `/reset`, `/help`. Anything else, just say it.
 
 ## Setup
 
@@ -57,7 +59,8 @@ Data (conversations, memories, tasks, reminders) is kept in SQLite at `DB_PATH`.
 | `assistant/bot.py` | Turns Telegram messages, voice notes, files and commands into assistant turns; delivers reminders |
 | `assistant/brain.py` | The Gemini loop: function calling, Google Search, page reading, voice transcription |
 | `assistant/tools.py` | The assistant's tools: memory, to-dos, reminders, time zone, voice setting |
-| `assistant/voice.py` | Text-to-speech for voice replies (edge-tts, free) |
+| `assistant/voice.py` | Voice replies (uses `onntyme_media/voiceover.py`) |
+| `onntyme_media/` | Video making: script, scenes, voiceover, editing. [Details](onntyme_media/README.md) |
 | `assistant/storage.py` | SQLite persistence |
 
 Gemini sees the most recent 40 messages of each chat (`CONTEXT_MESSAGES`), and saved memories carry over into fresh conversations.

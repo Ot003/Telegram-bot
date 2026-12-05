@@ -22,6 +22,8 @@ from .telegram import Telegram
 from .tools import fmt_local, next_occurrence, user_tz
 from .voice import Voice, VoiceUnavailable
 
+TELEGRAM_VIDEO_LIMIT = 50 * 1024 * 1024  # bots can upload up to 50 MB
+
 log = logging.getLogger(__name__)
 
 MAX_INLINE_FILE_BYTES = 20 * 1024 * 1024  # Telegram bots can download up to 20 MB
@@ -48,6 +50,9 @@ Commands:
 /voice always|auto|off — when I reply with voice
 /rentals — apartments for rent right now (/rentals new, /rentals all)
 /rentals on 8 — daily new-listing alert at 8:00 · /rentals off · /rentals max 950
+/direct <idea> — write a video script; /go makes it
+/quality draft|standard|cinematic — video look (and cost)
+/engine onntyme|supercool — who makes the video
 /reset — start a fresh conversation (memories, tasks and reminders are kept)"""
 
 
@@ -65,6 +70,8 @@ class Bot:
         self._chat_locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._seen_updates: OrderedDict[int, None] = OrderedDict()
         self._tasks: set[asyncio.Task] = set()
+        self._pending_videos: dict[int, Any] = {}  # chat_id -> Production waiting for /go
+        self._supercool_questions: set[int] = set()  # chats where SuperCool is waiting for /answer
 
     # ---------- entry points ----------
     def submit(self, update: dict[str, Any]) -> None:
@@ -265,7 +272,8 @@ class Bot:
     async def handle_command(self, chat_id: int, text: str) -> bool:
         cmd, _, arg = text.partition(" ")
         cmd = cmd.split("@")[0].lower()
-        arg = arg.strip().lower()
+        raw_arg = arg.strip()
+        arg = raw_arg.lower()
         if cmd == "/rentals":
             await self.rentals_command(chat_id, arg)
             return True
@@ -300,9 +308,157 @@ class Bot:
             else:
                 self.storage.set_setting(chat_id, "voice", arg)
                 await self.tg.send_text(chat_id, f"Voice replies: <b>{arg}</b>.")
+        elif cmd == "/direct":
+            if not raw_arg:
+                await self.tg.send_text(chat_id, "Tell me the video: <code>/direct a 30-second trailer about a "
+                                                 "street racer chasing one last win</code>")
+            else:
+                self._spawn(self.plan_video(chat_id, raw_arg))
+        elif cmd == "/go":
+            if chat_id not in self._pending_videos:
+                await self.tg.send_text(chat_id, "No script waiting. Start with /direct &lt;your idea&gt;.")
+            else:
+                self._spawn(self.render_video(chat_id, self._pending_videos.pop(chat_id)))
+        elif cmd == "/engine":
+            from onntyme_media.config import ENGINES
+            if arg not in ENGINES:
+                await self.tg.send_text(chat_id, f"Videos are made by <b>{self._media_settings(chat_id).engine}</b>.\n"
+                                                 "onntyme — our pipeline, you pay fal.ai per scene (/quality sets the look)\n"
+                                                 "supercool — SuperCool's agent makes it from your script, "
+                                                 "using your SuperCool credits")
+            else:
+                self.storage.set_setting(chat_id, "media_engine", arg)
+                await self.tg.send_text(chat_id, f"Video engine: <b>{arg}</b>.")
+        elif cmd == "/answer":
+            if chat_id not in self._supercool_questions or not raw_arg:
+                await self.tg.send_text(chat_id, "SuperCool isn't waiting on an answer right now.")
+            else:
+                self._supercool_questions.discard(chat_id)
+                self._spawn(self._supercool_job(chat_id, raw_arg, "SuperCool", None))
+        elif cmd == "/quality":
+            from onntyme_media.config import QUALITIES
+            if arg not in QUALITIES:
+                await self.tg.send_text(chat_id, f"Video quality is <b>{self._media_settings(chat_id).quality}</b>.\n"
+                                                 "draft — free title cards, for checking the story\n"
+                                                 "standard — AI pictures with slow camera moves (cents)\n"
+                                                 "cinematic — AI video clips per scene (dollars)")
+            else:
+                self.storage.set_setting(chat_id, "media_quality", arg)
+                await self.tg.send_text(chat_id, f"Video quality: <b>{arg}</b>.")
         else:
             return False  # unknown command: let the assistant handle it as text
         return True
+
+    # ---------- OnnTyme Media ----------
+    def _spawn(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    def _media_settings(self, chat_id: int):
+        from dataclasses import replace
+        from onntyme_media.config import MediaSettings
+        base = MediaSettings()
+        return replace(base, quality=self.storage.get_setting(chat_id, "media_quality", base.quality),
+                       engine=self.storage.get_setting(chat_id, "media_engine", base.engine))
+
+    async def plan_video(self, chat_id: int, brief: str) -> None:
+        """Step 1, like Director Mode: write the script and show it with a cost estimate."""
+        from onntyme_media import plan_video
+        from onntyme_media.visuals import estimate_cost
+
+        ms = self._media_settings(chat_id)
+        await self.tg.send_text(chat_id, "🎬 Writing the script…")
+        try:
+            prod = await plan_video(brief, ms)
+        except Exception as e:
+            log.exception("Script failed")
+            await self.tg.send_text(chat_id, f"Sorry, I couldn't write the script: {html.escape(str(e))[:500]}")
+            return
+        self._pending_videos[chat_id] = prod
+        await self.tg.send_text(chat_id, f"<pre>{html.escape(prod.script())}</pre>")
+        if ms.engine == "supercool":
+            from onntyme_media.supercool import SuperCool
+            try:
+                sc = SuperCool(ms.supercool_api_key)
+                try:
+                    bal = f"You have {await sc.credits():g} SuperCool credits."
+                finally:
+                    await sc.close()
+            except Exception as e:
+                bal = f"(Couldn't check your SuperCool balance: {html.escape(str(e))[:200]})"
+            await self.tg.send_text(chat_id, f"Engine <b>SuperCool</b>. {bal}\n"
+                                             "Send /go to have SuperCool make it, /direct again to rewrite, "
+                                             "or /engine onntyme to use our pipeline.")
+            return
+        cost = estimate_cost(prod, ms)
+        price = "free" if cost == 0 else f"about ${cost:.2f} in AI generation"
+        await self.tg.send_text(chat_id, f"Quality <b>{ms.quality}</b>, {price}.\n"
+                                         "Send /go to make it, /direct again to rewrite, or /quality to change the look.")
+
+    async def render_video(self, chat_id: int, prod) -> None:
+        """Step 2: scenes, voiceover and edit, then send the video."""
+        from onntyme_media import render_video
+
+        ms = self._media_settings(chat_id)
+        if ms.engine == "supercool":
+            from onntyme_media.supercool import brief_from_production
+            await self._supercool_job(chat_id, brief_from_production(prod, ms.aspect), prod.title, prod)
+            return
+
+        async def progress(_: str) -> None:
+            await self.tg.send_typing(chat_id, "upload_video")
+
+        await self.tg.send_text(chat_id, "Making it now. This takes a few minutes.")
+        try:
+            result = await render_video(prod, self._media_settings(chat_id), progress=progress)
+        except Exception as e:
+            log.exception("Video failed")
+            await self.tg.send_text(chat_id, f"Sorry, the video failed: {html.escape(str(e))[:500]}")
+            return
+        if result.video.stat().st_size > TELEGRAM_VIDEO_LIMIT:
+            await self.tg.send_text(chat_id, f"Done, but it's over Telegram's 50 MB limit. Saved at "
+                                             f"<code>{html.escape(str(result.video))}</code>.")
+            return
+        await self.tg.send_video(chat_id, str(result.video), caption=result.production.title)
+
+    async def _supercool_job(self, chat_id: int, message: str, title: str, prod) -> None:
+        """Send a message to SuperCool, relay its progress or question, and deliver the video."""
+        from onntyme_media.pipeline import project_dir
+        from onntyme_media.supercool import NeedsInput, SuperCool
+
+        ms = self._media_settings(chat_id)
+
+        async def progress(state: str) -> None:
+            await self.tg.send_text(chat_id, f"SuperCool: {html.escape(state)}")
+
+        await self.tg.send_text(chat_id, "Sent to SuperCool. Videos usually take several minutes; I'll send it here.")
+        work = project_dir(ms, title)
+        if prod is not None:
+            prod.save(work / "production.json")
+        try:
+            sc = SuperCool(ms.supercool_api_key)
+            try:
+                res = await sc.run(message, work, progress)
+            finally:
+                await sc.close()
+        except NeedsInput as q:
+            self._supercool_questions.add(chat_id)
+            await self.tg.send_text(chat_id, f"SuperCool asks: <i>{html.escape(q.question)}</i>\n"
+                                             "Reply with /answer &lt;your answer&gt;.")
+            return
+        except Exception as e:
+            log.exception("SuperCool failed")
+            await self.tg.send_text(chat_id, f"Sorry, SuperCool didn't finish: {html.escape(str(e))[:500]}")
+            return
+        for path in res.videos or res.files:
+            if path.stat().st_size > TELEGRAM_VIDEO_LIMIT:
+                await self.tg.send_text(chat_id, f"{html.escape(path.name)} is over Telegram's 50 MB limit. "
+                                                 f"Saved at <code>{html.escape(str(path))}</code>.")
+            elif path in res.videos:
+                await self.tg.send_video(chat_id, str(path), caption=title)
+        links = " ".join(f'<a href="{html.escape(u)}">open in SuperCool</a>' for u in res.links[:1])
+        await self.tg.send_text(chat_id, f"Done. SuperCool credits used: <b>{res.credits_used:g}</b>. {links}")
 
     # ---------- reminders ----------
     async def reminder_loop(self, interval: float = 15.0) -> None:

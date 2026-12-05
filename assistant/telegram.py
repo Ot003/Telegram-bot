@@ -87,6 +87,11 @@ class Telegram:
         method, field = ("sendVoice", "voice") if mime == "audio/ogg" else ("sendAudio", "audio")
         await self.call(method, files={field: (filename, audio, mime)}, chat_id=str(chat_id))
 
+    async def send_video(self, chat_id: int, path: str, caption: str = "") -> None:
+        with open(path, "rb") as f:
+            await self.call("sendVideo", timeout=300, files={"video": ("video.mp4", f, "video/mp4")},
+                            chat_id=str(chat_id), caption=caption[:1000], supports_streaming="true")
+
     async def download_file(self, file_id: str) -> bytes:
         info = await self.call("getFile", file_id=file_id)
         resp = await self.http.get(f"{self.file_base}/{info['file_path']}")
