@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import shutil
 import tempfile
@@ -32,7 +33,8 @@ async def _save_mp3(text: str, voice: str, path: Path) -> None:
         import edge_tts  # type: ignore
     except ImportError as e:
         raise VoiceUnavailable("Voiceover needs edge-tts: pip install edge-tts") from e
-    await edge_tts.Communicate(text, voice).save(str(path))
+    proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or None
+    await edge_tts.Communicate(text, voice, proxy=proxy).save(str(path))
 
 
 class Voice:

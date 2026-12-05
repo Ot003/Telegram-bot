@@ -46,6 +46,7 @@ Commands:
 /voice always|auto|off — when I reply with voice
 /direct <idea> — write a video script; /go makes it
 /quality draft|standard|cinematic — video look (and cost)
+/engine onntyme|supercool — who makes the video
 /reset — start a fresh conversation (memories, tasks and reminders are kept)"""
 
 
@@ -61,6 +62,7 @@ class Bot:
         self._seen_updates: OrderedDict[int, None] = OrderedDict()
         self._tasks: set[asyncio.Task] = set()
         self._pending_videos: dict[int, Any] = {}  # chat_id -> Production waiting for /go
+        self._supercool_questions: set[int] = set()  # chats where SuperCool is waiting for /answer
 
     # ---------- entry points ----------
     def submit(self, update: dict[str, Any]) -> None:
@@ -275,6 +277,22 @@ class Bot:
                 await self.tg.send_text(chat_id, "No script waiting. Start with /direct &lt;your idea&gt;.")
             else:
                 self._spawn(self.render_video(chat_id, self._pending_videos.pop(chat_id)))
+        elif cmd == "/engine":
+            from onntyme_media.config import ENGINES
+            if arg not in ENGINES:
+                await self.tg.send_text(chat_id, f"Videos are made by <b>{self._media_settings(chat_id).engine}</b>.\n"
+                                                 "onntyme — our pipeline, you pay fal.ai per scene (/quality sets the look)\n"
+                                                 "supercool — SuperCool's agent makes it from your script, "
+                                                 "using your SuperCool credits")
+            else:
+                self.storage.set_setting(chat_id, "media_engine", arg)
+                await self.tg.send_text(chat_id, f"Video engine: <b>{arg}</b>.")
+        elif cmd == "/answer":
+            if chat_id not in self._supercool_questions or not raw_arg:
+                await self.tg.send_text(chat_id, "SuperCool isn't waiting on an answer right now.")
+            else:
+                self._supercool_questions.discard(chat_id)
+                self._spawn(self._supercool_job(chat_id, raw_arg, "SuperCool", None))
         elif cmd == "/quality":
             from onntyme_media.config import QUALITIES
             if arg not in QUALITIES:
@@ -299,7 +317,8 @@ class Bot:
         from dataclasses import replace
         from onntyme_media.config import MediaSettings
         base = MediaSettings()
-        return replace(base, quality=self.storage.get_setting(chat_id, "media_quality", base.quality))
+        return replace(base, quality=self.storage.get_setting(chat_id, "media_quality", base.quality),
+                       engine=self.storage.get_setting(chat_id, "media_engine", base.engine))
 
     async def plan_video(self, chat_id: int, brief: str) -> None:
         """Step 1, like Director Mode: write the script and show it with a cost estimate."""
@@ -315,15 +334,35 @@ class Bot:
             await self.tg.send_text(chat_id, f"Sorry, I couldn't write the script: {html.escape(str(e))[:500]}")
             return
         self._pending_videos[chat_id] = prod
+        await self.tg.send_text(chat_id, f"<pre>{html.escape(prod.script())}</pre>")
+        if ms.engine == "supercool":
+            from onntyme_media.supercool import SuperCool
+            try:
+                sc = SuperCool(ms.supercool_api_key)
+                try:
+                    bal = f"You have {await sc.credits():g} SuperCool credits."
+                finally:
+                    await sc.close()
+            except Exception as e:
+                bal = f"(Couldn't check your SuperCool balance: {html.escape(str(e))[:200]})"
+            await self.tg.send_text(chat_id, f"Engine <b>SuperCool</b>. {bal}\n"
+                                             "Send /go to have SuperCool make it, /direct again to rewrite, "
+                                             "or /engine onntyme to use our pipeline.")
+            return
         cost = estimate_cost(prod, ms)
         price = "free" if cost == 0 else f"about ${cost:.2f} in AI generation"
-        await self.tg.send_text(chat_id, f"<pre>{html.escape(prod.script())}</pre>")
         await self.tg.send_text(chat_id, f"Quality <b>{ms.quality}</b>, {price}.\n"
                                          "Send /go to make it, /direct again to rewrite, or /quality to change the look.")
 
     async def render_video(self, chat_id: int, prod) -> None:
         """Step 2: scenes, voiceover and edit, then send the video."""
         from onntyme_media import render_video
+
+        ms = self._media_settings(chat_id)
+        if ms.engine == "supercool":
+            from onntyme_media.supercool import brief_from_production
+            await self._supercool_job(chat_id, brief_from_production(prod, ms.aspect), prod.title, prod)
+            return
 
         async def progress(_: str) -> None:
             await self.tg.send_typing(chat_id, "upload_video")
@@ -340,6 +379,44 @@ class Bot:
                                              f"<code>{html.escape(str(result.video))}</code>.")
             return
         await self.tg.send_video(chat_id, str(result.video), caption=result.production.title)
+
+    async def _supercool_job(self, chat_id: int, message: str, title: str, prod) -> None:
+        """Send a message to SuperCool, relay its progress or question, and deliver the video."""
+        from onntyme_media.pipeline import project_dir
+        from onntyme_media.supercool import NeedsInput, SuperCool
+
+        ms = self._media_settings(chat_id)
+
+        async def progress(state: str) -> None:
+            await self.tg.send_text(chat_id, f"SuperCool: {html.escape(state)}")
+
+        await self.tg.send_text(chat_id, "Sent to SuperCool. Videos usually take several minutes; I'll send it here.")
+        work = project_dir(ms, title)
+        if prod is not None:
+            prod.save(work / "production.json")
+        try:
+            sc = SuperCool(ms.supercool_api_key)
+            try:
+                res = await sc.run(message, work, progress)
+            finally:
+                await sc.close()
+        except NeedsInput as q:
+            self._supercool_questions.add(chat_id)
+            await self.tg.send_text(chat_id, f"SuperCool asks: <i>{html.escape(q.question)}</i>\n"
+                                             "Reply with /answer &lt;your answer&gt;.")
+            return
+        except Exception as e:
+            log.exception("SuperCool failed")
+            await self.tg.send_text(chat_id, f"Sorry, SuperCool didn't finish: {html.escape(str(e))[:500]}")
+            return
+        for path in res.videos or res.files:
+            if path.stat().st_size > TELEGRAM_VIDEO_LIMIT:
+                await self.tg.send_text(chat_id, f"{html.escape(path.name)} is over Telegram's 50 MB limit. "
+                                                 f"Saved at <code>{html.escape(str(path))}</code>.")
+            elif path in res.videos:
+                await self.tg.send_video(chat_id, str(path), caption=title)
+        links = " ".join(f'<a href="{html.escape(u)}">open in SuperCool</a>' for u in res.links[:1])
+        await self.tg.send_text(chat_id, f"Done. SuperCool credits used: <b>{res.credits_used:g}</b>. {links}")
 
     # ---------- reminders ----------
     async def reminder_loop(self, interval: float = 15.0) -> None:

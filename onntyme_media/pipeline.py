@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Awaitable, Callable
@@ -30,6 +30,8 @@ class Result:
     video: Path
     plan: Path
     production: Production
+    credits_used: float = 0.0          # SuperCool credits, when SuperCool made it
+    links: list[str] = field(default_factory=list)
 
 
 def project_dir(settings: MediaSettings, title: str) -> Path:
@@ -87,6 +89,25 @@ async def render_video(prod: Production, settings: MediaSettings | None = None, 
     return Result(video, plan_path, prod)
 
 
+async def render_with_supercool(prod: Production, settings: MediaSettings | None = None,
+                                progress: Progress = _quiet, out_dir: Path | None = None, client=None) -> Result:
+    """Send the approved script to SuperCool and download the finished video."""
+    from .supercool import SuperCool, brief_from_production
+
+    s = settings or MediaSettings()
+    work = out_dir or project_dir(s, prod.title)
+    plan_path = prod.save(work / "production.json")
+    sc = client or SuperCool(s.supercool_api_key)
+    try:
+        res = await sc.run(brief_from_production(prod, s.aspect), work, progress)
+    finally:
+        if client is None:
+            await sc.close()
+    if not res.videos:
+        raise RuntimeError("SuperCool finished but sent back no video file.")
+    return Result(res.videos[0], plan_path, prod, credits_used=res.credits_used, links=res.links)
+
+
 async def make_video(brief: str, settings: MediaSettings | None = None, progress: Progress = _quiet,
                      **overrides) -> Result:
     """One call, brief to finished video. overrides: any MediaSettings field, e.g. aspect='16:9'."""
@@ -94,4 +115,6 @@ async def make_video(brief: str, settings: MediaSettings | None = None, progress
     await progress("Writing the script…")
     prod = await plan_video(brief, s)
     await progress(prod.script())
+    if s.engine == "supercool":
+        return await render_with_supercool(prod, s, progress=progress)
     return await render_video(prod, s, progress=progress)

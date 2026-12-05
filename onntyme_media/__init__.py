@@ -6,6 +6,6 @@ together with transitions. See onntyme_media/README.md.
 """
 
 from .director import Character, Production, Scene, TRANSITIONS
-from .pipeline import make_video, plan_video, render_video
+from .pipeline import make_video, plan_video, render_video, render_with_supercool
 
-__all__ = ["Character", "Production", "Scene", "TRANSITIONS", "make_video", "plan_video", "render_video"]
+__all__ = ["Character", "Production", "Scene", "TRANSITIONS", "make_video", "plan_video", "render_video", "render_with_supercool"]

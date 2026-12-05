@@ -16,7 +16,7 @@ from pathlib import Path
 
 from .config import MediaSettings
 from .director import Production
-from .pipeline import plan_video, render_video
+from .pipeline import plan_video, render_video, render_with_supercool
 from .visuals import estimate_cost
 
 
@@ -32,6 +32,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("source", help="the brief (make/plan) or a production.json (render)")
         p.add_argument("--aspect", choices=["9:16", "16:9", "1:1", "4:5"])
         p.add_argument("--quality", choices=["draft", "standard", "cinematic"])
+        p.add_argument("--engine", choices=["onntyme", "supercool"], help="who makes the video")
         p.add_argument("--voice", help="edge-tts voice, e.g. en-US-AriaNeural")
         p.add_argument("--music", help="background music file")
         if name != "render":
@@ -44,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING)
 
     s = MediaSettings()
-    over = {k: v for k, v in {"aspect": args.aspect, "quality": args.quality, "narrator_voice": args.voice,
+    over = {k: v for k, v in {"aspect": args.aspect, "quality": args.quality, "engine": args.engine, "narrator_voice": args.voice,
                               "music_path": getattr(args, "music", None),
                               "scenes": getattr(args, "scenes", None)}.items() if v}
     s = replace(s, **over)
@@ -55,12 +56,19 @@ def main(argv: list[str] | None = None) -> int:
         else:
             prod = await plan_video(args.source, s)
             print(prod.script(), "\n", flush=True)
-            print(f"Quality: {s.quality}. Estimated AI cost: ${estimate_cost(prod, s):.2f}\n", flush=True)
+            if s.engine == "supercool":
+                print("Engine: SuperCool (uses your SuperCool credits)\n", flush=True)
+            else:
+                print(f"Quality: {s.quality}. Estimated AI cost: ${estimate_cost(prod, s):.2f}\n", flush=True)
             if args.cmd == "plan":
                 prod.save(Path(args.out))
                 print(f"Saved {args.out}. Edit it, then: python -m onntyme_media render {args.out}")
                 return 0
-        result = await render_video(prod, s, narrate=not args.no_voice, progress=_print)
+        if s.engine == "supercool":
+            result = await render_with_supercool(prod, s, progress=_print)
+            print(f"\nSuperCool credits used: {result.credits_used:g}")
+        else:
+            result = await render_video(prod, s, narrate=not args.no_voice, progress=_print)
         print(f"\nVideo: {result.video}\nScript: {result.plan}")
         return 0
 

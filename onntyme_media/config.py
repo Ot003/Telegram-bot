@@ -43,6 +43,9 @@ class MediaSettings:
     # For the cost estimate shown before rendering. Check fal.ai model pages for current prices.
     price_per_image: float = field(default_factory=lambda: float(_env("FAL_IMAGE_PRICE", "0.04")))
     price_per_video_second: float = field(default_factory=lambda: float(_env("FAL_VIDEO_PRICE_PER_SECOND", "0.25")))
+    # Who makes the video: "onntyme" (our pipeline) or "supercool" (SuperCool's agent, your SuperCool credits).
+    engine: str = field(default_factory=lambda: _env("MEDIA_ENGINE", "onntyme"))
+    supercool_api_key: str = field(default_factory=lambda: _env("SUPERCOOL_API_KEY"))
     # Narration voice; any edge-tts voice (list them with: edge-tts --list-voices).
     narrator_voice: str = field(default_factory=lambda: _env("MEDIA_VOICE") or _env("TTS_VOICE", "en-US-GuyNeural"))
     aspect: str = field(default_factory=lambda: _env("MEDIA_ASPECT", "9:16"))
@@ -53,6 +56,7 @@ class MediaSettings:
 
 
 QUALITIES = ("draft", "standard", "cinematic")
+ENGINES = ("onntyme", "supercool")
 
 ASPECTS = {"9:16": (720, 1280), "16:9": (1280, 720), "1:1": (1080, 1080), "4:5": (864, 1080)}
 

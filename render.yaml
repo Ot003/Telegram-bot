@@ -16,5 +16,7 @@ services:
         value: America/New_York
       - key: ASSISTANT_NAME
         value: OnnTyme
+      - key: SUPERCOOL_API_KEY
+        sync: false        # optional: lets /engine supercool make videos with your SuperCool credits
       - key: FAL_KEY
         sync: false        # optional: AI images/video for /direct (leave blank for free title cards)
