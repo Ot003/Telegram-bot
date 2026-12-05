@@ -70,6 +70,35 @@ CREATE TABLE IF NOT EXISTS rentals_seen (
     PRIMARY KEY (chat_id, listing_id)
 );
 
+-- Form filling: files the user sent or the assistant downloaded, and filled copies.
+CREATE TABLE IF NOT EXISTS documents (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL,             -- pdf | docx
+    path TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+
+-- Fill plans: what the assistant wants to write, waiting for the user to approve.
+CREATE TABLE IF NOT EXISTS form_fills (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER NOT NULL,
+    document_id INTEGER NOT NULL,
+    plan TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',   -- pending | done | cancelled | replaced
+    created_at TEXT NOT NULL
+);
+
+-- The user's details for forms (name, address, date of birth, ...).
+CREATE TABLE IF NOT EXISTS profile (
+    chat_id INTEGER NOT NULL,
+    field TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (chat_id, field)
+);
+
 CREATE TABLE IF NOT EXISTS pending_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     chat_id INTEGER NOT NULL,
@@ -223,6 +252,55 @@ class Storage:
                 [(chat_id, i, now) for i in listing_ids],
             )
             self._conn.commit()
+
+    # ---- form profile ----
+    def set_profile(self, chat_id: int, field: str, value: str) -> None:
+        self._exec("INSERT INTO profile (chat_id, field, value) VALUES (?, ?, ?) "
+                   "ON CONFLICT(chat_id, field) DO UPDATE SET value=excluded.value", (chat_id, field, value))
+
+    def get_profile(self, chat_id: int) -> dict[str, str]:
+        return {r["field"]: r["value"] for r in
+                self._all("SELECT field, value FROM profile WHERE chat_id=? ORDER BY field", (chat_id,))}
+
+    def delete_profile(self, chat_id: int, field: str) -> bool:
+        return self._exec("DELETE FROM profile WHERE chat_id=? AND field=?", (chat_id, field)).rowcount > 0
+
+    # ---- documents and fills ----
+    def add_document(self, chat_id: int, name: str, kind: str, path: str, source: str = "") -> int:
+        return self._exec(
+            "INSERT INTO documents (chat_id, name, kind, path, source, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (chat_id, name, kind, path, source, utcnow().isoformat())).lastrowid
+
+    def update_document(self, doc_id: int, **values: str) -> None:
+        for key in ("path", "kind", "name"):
+            if key in values:
+                self._exec(f"UPDATE documents SET {key}=? WHERE id=?", (values[key], doc_id))
+
+    def get_document(self, chat_id: int, doc_id: int) -> dict[str, Any] | None:
+        rows = self._all("SELECT * FROM documents WHERE chat_id=? AND id=?", (chat_id, doc_id))
+        return rows[0] if rows else None
+
+    def list_documents(self, chat_id: int, limit: int = 30) -> list[dict[str, Any]]:
+        return self._all("SELECT id, name, kind, source, created_at FROM documents WHERE chat_id=? "
+                         "ORDER BY id DESC LIMIT ?", (chat_id, limit))
+
+    def add_fill(self, chat_id: int, document_id: int, plan: str) -> int:
+        self._exec("UPDATE form_fills SET status='replaced' WHERE chat_id=? AND document_id=? AND status='pending'",
+                   (chat_id, document_id))
+        return self._exec("INSERT INTO form_fills (chat_id, document_id, plan, created_at) VALUES (?, ?, ?, ?)",
+                          (chat_id, document_id, plan, utcnow().isoformat())).lastrowid
+
+    def get_fill(self, chat_id: int, fill_id: int) -> dict[str, Any] | None:
+        rows = self._all("SELECT * FROM form_fills WHERE chat_id=? AND id=?", (chat_id, fill_id))
+        return rows[0] if rows else None
+
+    def latest_pending_fill(self, chat_id: int) -> dict[str, Any] | None:
+        rows = self._all("SELECT * FROM form_fills WHERE chat_id=? AND status='pending' ORDER BY id DESC LIMIT 1",
+                         (chat_id,))
+        return rows[0] if rows else None
+
+    def set_fill_status(self, fill_id: int, status: str) -> None:
+        self._exec("UPDATE form_fills SET status=? WHERE id=?", (status, fill_id))
 
     # ---- pending events ----
     def add_event(self, chat_id: int, text: str) -> None:

@@ -17,6 +17,7 @@ from fastapi import FastAPI, Header, HTTPException, Request
 
 from assistant.bot import Bot
 from assistant.config import settings
+from assistant.telegram import ALLOWED_UPDATES
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -47,7 +48,7 @@ async def lifespan(_app: FastAPI):
         if not settings.webhook_url:
             raise RuntimeError("MODE=webhook needs WEBHOOK_URL (your server's public https:// address).")
         await bot.tg.call("setWebhook", url=f"{settings.webhook_url}/webhook", secret_token=webhook_secret,
-                          allowed_updates=["message"], drop_pending_updates=False)
+                          allowed_updates=ALLOWED_UPDATES, drop_pending_updates=False)
         log.info("Webhook registered at %s/webhook", settings.webhook_url)
     else:
         background.append(asyncio.create_task(bot.poll_forever()))

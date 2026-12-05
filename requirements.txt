@@ -5,3 +5,8 @@ httpx
 edge-tts
 tzdata
 anthropic
+pypdf>=5
+pdfplumber
+python-docx
+reportlab
+pillow

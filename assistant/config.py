@@ -100,5 +100,8 @@ class Settings:
     )
     rental_alert_hour: int = field(default_factory=lambda: int(os.environ.get("RENTAL_ALERT_HOUR", "8")))
 
+    # Where forms and filled copies are kept. On hosts without a permanent disk they vanish on restart.
+    forms_dir: str = field(default_factory=lambda: os.environ.get("FORMS_DIR", "forms_data"))
+
 
 settings = Settings()

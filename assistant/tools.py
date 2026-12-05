@@ -141,6 +141,72 @@ CUSTOM_TOOLS: list[dict[str, Any]] = [
                        "voice) or 'off'.",
         "input_schema": _schema({"mode": {"type": "string", "enum": ["always", "auto", "off"]}}, ["mode"]),
     },
+    {
+        "name": "save_profile",
+        "description": "Save the user's personal details for filling forms (full legal name, date of birth, "
+                       "address, phone, email, employer, emergency contact, ID numbers, ...). Use clear field "
+                       "names like 'full_name', 'date_of_birth', 'home_address', 'phone'. Save whatever the user "
+                       "tells you that a form might ask for again.",
+        "input_schema": _schema({"details": {"type": "array", "items": _schema({
+            "field": {"type": "string"}, "value": {"type": "string"}}, ["field", "value"])}}, ["details"]),
+    },
+    {
+        "name": "get_profile",
+        "description": "Get the user's saved details for filling forms.",
+        "input_schema": _schema({}),
+    },
+    {
+        "name": "delete_profile_field",
+        "description": "Remove one saved form detail.",
+        "input_schema": _schema({"field": {"type": "string"}}, ["field"]),
+    },
+    {
+        "name": "list_documents",
+        "description": "List forms and documents the user has sent or you downloaded, and filled copies, with ids.",
+        "input_schema": _schema({}),
+    },
+    {
+        "name": "download_form",
+        "description": "Download a blank form (PDF or .docx) from a direct link, after the user said yes to "
+                       "getting it. Prefer the official source (e.g. irs.gov, uscis.gov, the state's own site). "
+                       "Returns a document id.",
+        "input_schema": _schema({"url": {"type": "string"},
+                                 "name": {"type": "string", "description": "Optional file name, e.g. 'W-9.pdf'."}},
+                                ["url"]),
+    },
+    {
+        "name": "inspect_form",
+        "description": "Read a form's structure: fillable PDF fields (names, types, options, labels), its text "
+                       "with positions on a 0-1000 page grid, blank lines and boxes, or a Word document's "
+                       "paragraphs and tables. Always do this before prepare_fill.",
+        "input_schema": _schema({"document_id": {"type": "integer"}}, ["document_id"]),
+    },
+    {
+        "name": "prepare_fill",
+        "description": "Propose how to fill a form. The user is shown every value with Approve / Cancel "
+                       "buttons, and the filled file is made only when they approve. PDFs with fields: use "
+                       "`fields` (exact names from inspect_form; checkboxes take 'yes'/'no' or an option). Flat "
+                       "PDFs, scans and photos: `placements` (x, y on a 0-1000 grid from the page's top-left, y "
+                       "= baseline). Word: `replacements` and `cells`. Calling again replaces the earlier proposal.",
+        "input_schema": _schema({
+            "document_id": {"type": "integer"},
+            "fields": {"type": "array", "items": _schema({"name": {"type": "string"}, "value": {"type": "string"}},
+                                                          ["name", "value"])},
+            "placements": {"type": "array", "items": _schema({
+                "page": {"type": "integer", "description": "1-based"}, "x": {"type": "number"},
+                "y": {"type": "number"}, "text": {"type": "string"},
+                "size": {"type": "number", "description": "Font size in points, default 10."}},
+                ["page", "x", "y", "text"])},
+            "replacements": {"type": "array", "items": _schema({"find": {"type": "string"},
+                                                                "replace": {"type": "string"}}, ["find", "replace"])},
+            "cells": {"type": "array", "items": _schema({"table": {"type": "integer"}, "row": {"type": "integer"},
+                                                         "col": {"type": "integer"}, "text": {"type": "string"}},
+                                                        ["table", "row", "col", "text"])},
+            "still_needed": {"type": "array", "items": {"type": "string"},
+                             "description": "Questions on the form you are leaving blank because you don't know."},
+            "output_name": {"type": "string", "description": "Optional name for the filled file."},
+        }, ["document_id"]),
+    },
 ]
 
 ALL_TOOLS = CUSTOM_TOOLS
@@ -214,6 +280,10 @@ class ToolRunner:
             "set_timezone": self.set_timezone,
             "set_voice_replies": self.set_voice_replies,
             "set_rental_alerts": self.set_rental_alerts,
+            "save_profile": self.save_profile,
+            "get_profile": self.get_profile,
+            "delete_profile_field": self.delete_profile_field,
+            "list_documents": self.list_documents,
         }
 
     def run(self, chat_id: int, name: str, args: dict[str, Any]) -> tuple[str, bool]:
@@ -342,3 +412,28 @@ class ToolRunner:
             raise ToolError("mode must be always, auto or off")
         self.storage.set_setting(chat_id, "voice", mode)
         return f"Voice replies: {mode}."
+
+    # ---- form profile and documents ----
+    def save_profile(self, chat_id: int, a: dict[str, Any]) -> str:
+        saved = []
+        for d in a.get("details") or []:
+            field = str(d["field"]).strip().lower().replace(" ", "_")[:60]
+            value = str(d["value"]).strip()
+            if field and value:
+                self.storage.set_profile(chat_id, field, value)
+                saved.append(field)
+        if not saved:
+            raise ToolError("Give details as [{field, value}].")
+        return "Saved to the form profile: " + ", ".join(saved) + "."
+
+    def get_profile(self, chat_id: int, a: dict[str, Any]) -> Any:
+        return self.storage.get_profile(chat_id) or "No form details saved yet. Ask the user for what the form needs."
+
+    def delete_profile_field(self, chat_id: int, a: dict[str, Any]) -> str:
+        field = str(a["field"]).strip().lower().replace(" ", "_")
+        if not self.storage.delete_profile(chat_id, field):
+            raise ToolError(f"No saved detail called {field!r}.")
+        return "Removed."
+
+    def list_documents(self, chat_id: int, a: dict[str, Any]) -> Any:
+        return self.storage.list_documents(chat_id) or "No documents yet."

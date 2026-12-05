@@ -19,6 +19,7 @@ from .rentals import format_results, today_local
 from .config import Settings
 from .storage import Storage
 from .telegram import Telegram
+from .forms import DOCX_MIME, FormError, is_sensitive, mask
 from .tools import fmt_local, next_occurrence, user_tz
 from .voice import Voice, VoiceUnavailable
 
@@ -40,6 +41,7 @@ I can:
 • remember things about you
 • read photos, PDFs and text files
 • reply with voice
+• fill out forms: send me a PDF, Word file or photo of a form, or ask me to find one
 • hunt for apartments and send you new listings every day
 • hand you over to 003, my partner: start a message with "003" to talk to 003, and say my name to come back
 
@@ -48,6 +50,9 @@ Commands:
 /reminders — upcoming reminders
 /memory — what I remember about you
 /voice always|auto|off — when I reply with voice
+/forms — forms you've sent me and filled copies
+/profile — the details I use to fill forms
+/approve · /cancel — approve or cancel the form fill I proposed
 /rentals — apartments for rent right now (/rentals new, /rentals all)
 /rentals on 8 — daily new-listing alert at 8:00 · /rentals off · /rentals max 950
 /direct <idea> — write a video script; /go makes it
@@ -115,6 +120,9 @@ class Bot:
         return not self.settings.allowed_user_ids or user_id in self.settings.allowed_user_ids
 
     async def handle_update(self, update: dict[str, Any]) -> None:
+        if update.get("callback_query"):
+            await self.handle_button(update["callback_query"])
+            return
         msg = update.get("message")
         if not msg:
             return
@@ -191,6 +199,7 @@ class Bot:
                 typing.cancel()
                 await self.tg.send_text(chat_id, f"<b>003:</b> {reply}",
                                         reply_to=msg.get("message_id") if via_voice else None)
+                await self._send_outbox(chat_id)
                 await self._maybe_speak(chat_id, reply, via_voice, self.settings.claude_tts_voice)
                 return
             if active == "003" and not self.claude:
@@ -216,15 +225,97 @@ class Bot:
             typing.cancel()
 
         await self.tg.send_text(chat_id, reply, reply_to=msg.get("message_id") if via_voice else None)
+        await self._send_outbox(chat_id)
         await self._maybe_speak(chat_id, reply, via_voice)
+
+    # ---------- forms: approval ----------
+    async def _send_outbox(self, chat_id: int) -> None:
+        """Show fill plans the assistant prepared, each with Approve / Cancel buttons."""
+        items = self.brain.forms.outbox.pop(chat_id, [])
+        for item in items:
+            fill = self.storage.get_fill(chat_id, item.fill_id)
+            if not fill or fill["status"] != "pending":
+                continue  # replaced by a later proposal in the same turn
+            await self.tg.send_text(chat_id, item.text, buttons=[[("✅ Approve", f"fill:ok:{item.fill_id}"),
+                                                                  ("✖️ Cancel", f"fill:no:{item.fill_id}")]])
+
+    async def handle_button(self, cq: dict[str, Any]) -> None:
+        user = cq.get("from") or {}
+        msg = cq.get("message") or {}
+        chat_id = (msg.get("chat") or {}).get("id") or user.get("id")
+        if not self.allowed(user.get("id")) or chat_id is None:
+            await self.tg.answer_callback(cq["id"], "Not allowed.")
+            return
+        parts = (cq.get("data") or "").split(":")
+        if len(parts) != 3 or parts[0] != "fill" or not parts[2].isdigit():
+            await self.tg.answer_callback(cq["id"])
+            return
+        if msg.get("message_id"):
+            await self.tg.clear_buttons(chat_id, msg["message_id"])
+        if parts[1] == "ok":
+            await self.tg.answer_callback(cq["id"], "Filling it in…")
+            await self.approve_fill(chat_id, int(parts[2]))
+        else:
+            await self.tg.answer_callback(cq["id"], "Cancelled.")
+            await self.cancel_fill(chat_id, int(parts[2]))
+
+    async def approve_fill(self, chat_id: int, fill_id: int | None = None) -> None:
+        if fill_id is None:
+            pending = self.storage.latest_pending_fill(chat_id)
+            if not pending:
+                await self.tg.send_text(chat_id, "There's no form waiting for your approval.")
+                return
+            fill_id = pending["id"]
+        async with self._chat_locks[chat_id]:
+            try:
+                path, info = await asyncio.to_thread(self.brain.forms.execute, chat_id, fill_id)
+            except FormError as e:
+                await self.tg.send_text(chat_id, html.escape(str(e)))
+                return
+            except Exception as e:
+                log.exception("Fill %s failed", fill_id)
+                await self.tg.send_text(chat_id, f"Sorry, filling the form failed: {html.escape(str(e))[:400]}")
+                self.storage.add_event(chat_id, f"filling fill #{fill_id} failed with an error: {e}")
+                return
+            try:
+                await self.tg.send_document(chat_id, str(path), info["name"],
+                                            caption=f"Filled (document #{info['document_id']}). Check it before "
+                                                    "you sign and send it.")
+            except Exception as e:
+                log.exception("Could not send filled form")
+                await self.tg.send_text(chat_id, f"Filled, but I couldn't send the file: {html.escape(str(e))[:300]}")
+            self.storage.add_event(chat_id, f"the user approved fill #{fill_id}; the filled file "
+                                            f"{info['name']!r} was sent to them as document #{info['document_id']}")
+
+    async def cancel_fill(self, chat_id: int, fill_id: int | None = None) -> None:
+        fill = (self.storage.get_fill(chat_id, fill_id) if fill_id is not None
+                else self.storage.latest_pending_fill(chat_id))
+        if not fill or fill["status"] != "pending":
+            await self.tg.send_text(chat_id, "There's no form waiting for your approval.")
+            return
+        self.storage.set_fill_status(fill["id"], "cancelled")
+        self.storage.add_event(chat_id, f"the user cancelled fill #{fill['id']} without filling it")
+        await self.tg.send_text(chat_id, "Cancelled, nothing was written. Tell me what to change and I'll redo it.")
+
+    def _keep_form(self, chat_id: int, name: str, mime: str, data: bytes) -> str:
+        """Save a file the user sent so it can be filled later. Returns a note for the assistant."""
+        try:
+            d = self.brain.forms.save_upload(chat_id, name, mime, data)
+        except Exception as e:
+            log.warning("Could not keep %s as a form: %s", name, e)
+            return ""
+        return (f"(Saved as document #{d['id']} \"{d['name']}\". If it's a form to fill, use inspect_form "
+                f"with document_id {d['id']}.)")
 
     async def _collect_attachments(self, msg: dict[str, Any]) -> tuple[list[types.Part], str]:
         blocks: list[types.Part] = []
         notes: list[str] = []
+        chat_id = msg["chat"]["id"]
         if msg.get("photo"):
             photo = max(msg["photo"], key=lambda p: p.get("file_size", 0))
             data = await self.tg.download_file(photo["file_id"])
             blocks.append(types.Part.from_bytes(data=data, mime_type="image/jpeg"))
+            notes.append(self._keep_form(chat_id, "photo.jpg", "image/jpeg", data))
         doc = msg.get("document")
         if doc:
             mime = doc.get("mime_type") or ""
@@ -235,9 +326,16 @@ class Bot:
                 data = await self.tg.download_file(doc["file_id"])
                 blocks.append(types.Part(text=f"(Attached PDF: {name})"))
                 blocks.append(types.Part.from_bytes(data=data, mime_type="application/pdf"))
+                notes.append(self._keep_form(chat_id, name, mime, data))
+            elif mime == DOCX_MIME or name.lower().endswith(".docx"):
+                data = await self.tg.download_file(doc["file_id"])
+                note = self._keep_form(chat_id, name, DOCX_MIME, data)
+                blocks.append(types.Part(text=f"(Attached Word document: {name}. Use inspect_form to read it.)"))
+                notes.append(note)
             elif mime in IMAGE_MIME_TYPES:
                 data = await self.tg.download_file(doc["file_id"])
                 blocks.append(types.Part.from_bytes(data=data, mime_type=mime))
+                notes.append(self._keep_form(chat_id, name, mime, data))
             elif mime.startswith(TEXT_MIME_PREFIXES) or mime in TEXT_MIME_TYPES:
                 data = await self.tg.download_file(doc["file_id"])
                 body = data.decode("utf-8", errors="replace")
@@ -247,7 +345,7 @@ class Bot:
         if msg.get("location"):
             loc = msg["location"]
             notes.append(f"(The user shared their location: {loc['latitude']}, {loc['longitude']}.)")
-        return blocks, "\n".join(notes)
+        return blocks, "\n".join(n for n in notes if n)
 
     async def _maybe_speak(self, chat_id: int, reply: str, via_voice: bool, voice: str | None = None) -> None:
         mode = self.storage.get_setting(chat_id, "voice", "auto")
@@ -308,6 +406,29 @@ class Bot:
             else:
                 self.storage.set_setting(chat_id, "voice", arg)
                 await self.tg.send_text(chat_id, f"Voice replies: <b>{arg}</b>.")
+        elif cmd == "/approve":
+            self._spawn(self.approve_fill(chat_id, int(arg.lstrip("#")) if arg.lstrip("#").isdigit() else None))
+        elif cmd == "/cancel":
+            await self.cancel_fill(chat_id, int(arg.lstrip("#")) if arg.lstrip("#").isdigit() else None)
+        elif cmd == "/forms":
+            docs = self.storage.list_documents(chat_id)
+            lines = [f"#{d['id']} {html.escape(d['name'])}" for d in docs]
+            await self.tg.send_text(chat_id, "<b>Your forms and documents</b>\n" + "\n".join(lines) if lines else
+                                    "No forms yet. Send me a PDF, Word file or photo of a form, or ask me to find one.")
+        elif cmd == "/profile":
+            if arg.startswith("forget "):
+                field = arg[7:].strip().replace(" ", "_")
+                done = self.storage.delete_profile(chat_id, field)
+                await self.tg.send_text(chat_id, "Removed." if done else f"No detail called {html.escape(field)}.")
+                return True
+            prof = self.storage.get_profile(chat_id)
+            lines = [f"{html.escape(k.replace('_', ' '))}: {html.escape(mask(v) if is_sensitive(k) else v)}"
+                     for k, v in prof.items()]
+            await self.tg.send_text(chat_id, ("<b>Your details for forms</b>\n" + "\n".join(lines) +
+                                              "\n\n<i>Tell me anything to add or change. /profile forget "
+                                              "&lt;field&gt; removes one.</i>") if lines else
+                                    "I don't have any details for forms yet. Just tell me (name, address, date "
+                                    "of birth, …) or I'll ask as forms need them.")
         elif cmd == "/direct":
             if not raw_arg:
                 await self.tg.send_text(chat_id, "Tell me the video: <code>/direct a 30-second trailer about a "
@@ -591,4 +712,5 @@ class Bot:
         for t in list(self._tasks):
             t.cancel()
         await self.brain.rentals.close()
+        await self.brain.forms.close()
         await self.tg.close()
