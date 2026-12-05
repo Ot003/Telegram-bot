@@ -49,18 +49,19 @@ class Voice:
         text = re.sub(r"\n{2,}", ". ", text)
         return text.strip()[:MAX_TTS_CHARS]
 
-    async def narrate(self, text: str, out_path: Path) -> Path:
+    async def narrate(self, text: str, out_path: Path, voice: str | None = None) -> Path:
         """Write narration for `text` to an MP3 file and return its path."""
         spoken = self.speakable(text)
         if not spoken:
             raise VoiceUnavailable("Nothing to say aloud.")
-        await _save_mp3(spoken, self.tts_voice, out_path)
+        await _save_mp3(spoken, voice or self.tts_voice, out_path)
         return out_path
 
-    async def synthesize(self, text: str) -> tuple[bytes, str, str]:
-        """Returns (audio_bytes, filename, mime). OGG/Opus when ffmpeg is available, else MP3."""
+    async def synthesize(self, text: str, voice: str | None = None) -> tuple[bytes, str, str]:
+        """Returns (audio_bytes, filename, mime). OGG/Opus when ffmpeg is available, else MP3.
+        `voice` overrides the default voice for this reply."""
         with tempfile.TemporaryDirectory() as tmp:
-            mp3 = await self.narrate(text, Path(tmp) / "reply.mp3")
+            mp3 = await self.narrate(text, Path(tmp) / "reply.mp3", voice)
             if shutil.which("ffmpeg"):
                 ogg = Path(tmp) / "reply.ogg"
                 proc = await asyncio.create_subprocess_exec(

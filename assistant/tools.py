@@ -106,6 +106,36 @@ CUSTOM_TOOLS: list[dict[str, Any]] = [
         }, ["url"]),
     },
     {
+        "name": "search_rentals",
+        "description": "Search apartment listings for rent right now (Craigslist, plus Facebook Marketplace when "
+                       "configured) around the user's home area, at or under their max rent. Results are ranked: "
+                       "studios/1BR within budget first, lower units and private owners ahead of companies; tier B "
+                       "means a close call (slightly over budget or a cheap 2BR). Give the user the best few with "
+                       "price, beds, lower/upper, private/company and the link.",
+        "input_schema": _schema({
+            "only_new": {"type": "boolean", "description": "Only listings the user hasn't been shown before."},
+        }),
+    },
+    {
+        "name": "set_rental_alerts",
+        "description": "Turn the daily new-rental-listings alert on or off, set what hour (user's local time) it "
+                       "arrives, or change the max rent used for rental searches.",
+        "input_schema": _schema({
+            "enabled": {"type": "boolean"},
+            "hour": {"type": "integer", "description": "0-23, local time. Default 8."},
+            "max_price": {"type": "integer", "description": "Max monthly rent in dollars for first-choice matches."},
+        }),
+    },
+    {
+        "name": "ask_003",
+        "description": "Ask 003 (your partner assistant, powered by Claude) for help with something hard: deep "
+                       "reasoning, careful writing, tricky planning, code. You get 003's answer back to use in "
+                       "your reply. Only when it would clearly help.",
+        "input_schema": _schema({"question": {"type": "string", "description": "Self-contained question, "
+                                                                               "with the context 003 needs."}},
+                                ["question"]),
+    },
+    {
         "name": "set_voice_replies",
         "description": "Change when you answer with a voice message: 'always', 'auto' (only when the user sent "
                        "voice) or 'off'.",
@@ -183,6 +213,7 @@ class ToolRunner:
             "cancel_reminder": self.cancel_reminder,
             "set_timezone": self.set_timezone,
             "set_voice_replies": self.set_voice_replies,
+            "set_rental_alerts": self.set_rental_alerts,
         }
 
     def run(self, chat_id: int, name: str, args: dict[str, Any]) -> tuple[str, bool]:
@@ -283,6 +314,27 @@ class ToolRunner:
             raise ToolError(f"Unknown time zone {name!r}; use an IANA name like Europe/Paris.") from e
         self.storage.set_setting(chat_id, "timezone", name)
         return f"Time zone set to {name}. Local time there is {fmt_local(datetime.now(timezone.utc), ZoneInfo(name))}."
+
+    def set_rental_alerts(self, chat_id: int, a: dict[str, Any]) -> str:
+        done = []
+        if a.get("max_price") is not None:
+            price = int(a["max_price"])
+            if not 200 <= price <= 20000:
+                raise ToolError("max_price should be a monthly rent between 200 and 20000 dollars")
+            self.storage.set_setting(chat_id, "rentals_max_price", str(price))
+            done.append(f"max rent ${price:,} (close calls up to ${price + 100:,})")
+        if a.get("hour") is not None:
+            hour = int(a["hour"])
+            if not 0 <= hour <= 23:
+                raise ToolError("hour must be 0-23")
+            self.storage.set_setting(chat_id, "rentals_hour", str(hour))
+            done.append(f"daily alert time {hour:02d}:00")
+        if a.get("enabled") is not None:
+            self.storage.set_setting(chat_id, "rentals_alert", "on" if a["enabled"] else "off")
+            done.append("daily rental alerts " + ("on" if a["enabled"] else "off"))
+        if not done:
+            raise ToolError("Give enabled, hour or max_price.")
+        return "Set: " + "; ".join(done) + "."
 
     def set_voice_replies(self, chat_id: int, a: dict[str, Any]) -> str:
         mode = a["mode"]

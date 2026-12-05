@@ -155,7 +155,11 @@ def test_direct_then_go(tmp_path):
         async def send_typing(self, *a):
             pass
 
-    bot = Bot(Settings(), storage=Storage(str(tmp_path / "db.sqlite")), telegram=TG(), brain=object())
+    class StubBrain:
+        partner = None
+
+    bot = Bot(replace(Settings(), anthropic_api_key=""), storage=Storage(str(tmp_path / "db.sqlite")),
+              telegram=TG(), brain=StubBrain())
 
     async def go():
         import onntyme_media

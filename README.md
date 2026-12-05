@@ -12,7 +12,11 @@ A personal assistant you talk to on Telegram. You can type to it or send voice n
 
 - **Make videos.** `/direct <idea>` writes a script, draws each scene, adds a voiceover and edits it all into one video with transitions. See [OnnTyme Media](onntyme_media/README.md).
 
-Commands: `/direct`, `/tasks`, `/reminders`, `/memory`, `/voice`, `/reset`, `/help`. Anything else, just say it.
+- **Apartment hunting.** `/rentals` searches Craigslist (and Facebook Marketplace, with a ScrapeCreators key) for studios and 1-bedrooms under your max rent, lower units and private owners first, with close calls marked *option B*. It can also send you new listings every morning.
+
+- **Two assistants, one chat.** Start a message with "003" (or say "double-oh-three" in a voice note) to talk to 003, a second assistant running on Claude. Say the bot's name, for example "OnnTyme, …", to switch back. Whoever you talked to last keeps answering until you say the other name. Both share memories, the to-do list, reminders and rental alerts, and each is told what the other just discussed. OnnTyme can also ask 003 for help with hard questions on its own. 003 needs `ANTHROPIC_API_KEY`, and each assistant replies in its own voice.
+
+Commands: `/direct`, `/go`, `/quality`, `/engine`, `/tasks`, `/reminders`, `/memory`, `/voice`, `/rentals`, `/reset`, `/help`. Anything else, just say it.
 
 ## Setup
 
@@ -30,6 +34,15 @@ Commands: `/direct`, `/tasks`, `/reminders`, `/memory`, `/voice`, `/reset`, `/he
 5. **Lock it to you.** Message your bot. If `ALLOWED_USER_IDS` is set and you're not on the list, it replies with your Telegram user id. Put that id in `ALLOWED_USER_IDS` and restart. If the list is empty, anyone who finds the bot can use it and use up your free daily allowance.
 
 Set `DEFAULT_TIMEZONE` (for example `Europe/London`) or tell the bot where you live, so reminder times are right.
+
+## Apartment alerts
+
+- `/rentals` shows current matches, `/rentals new` only ones you haven't seen, `/rentals all` the full list.
+- `/rentals on 8` sends new listings every day at 8:00 your time, and `/rentals off` stops them. `/rentals max 950` changes your budget, and `/rentals status` shows the current settings.
+- You can also just ask, for example "find me a lower 1-bedroom under $900".
+- **Area.** By default it searches around ZIP 54311, east Green Bay, within 8 miles. Listings that mention Humboldt, Mount Mary, St. Ann, Bellevue and similar names rank higher. Change this with the `RENTALS_*` variables in `.env.example`.
+- **Facebook Marketplace.** Get an API key at <https://scrapecreators.com> and set `SCRAPECREATORS_API_KEY`. Each daily run uses one credit per query in `RENTALS_FB_QUERIES`, 3 by default, about 90 a month.
+- **Surviving restarts.** Set `RENTAL_ALERT_CHAT_IDS` to your Telegram user id so the daily alert survives restarts on hosts without a permanent disk.
 
 ## Running modes
 

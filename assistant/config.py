@@ -56,13 +56,49 @@ class Settings:
     assistant_name: str = field(default_factory=lambda: os.environ.get("ASSISTANT_NAME", "Ava"))
     default_timezone: str = field(default_factory=lambda: os.environ.get("DEFAULT_TIMEZONE", "UTC"))
     db_path: str = field(default_factory=lambda: os.environ.get("DB_PATH", "assistant.db"))
-    tts_voice: str = field(default_factory=lambda: os.environ.get("TTS_VOICE", "en-US-AriaNeural"))
+    # Free Microsoft neural voices (edge-tts). The "Multilingual" ones are the most natural-sounding.
+    tts_voice: str = field(default_factory=lambda: os.environ.get("TTS_VOICE", "en-US-AvaMultilingualNeural"))
+    # 003: a second assistant on Claude. Say "003, ..." in the chat. Needs an Anthropic API key
+    # (console.anthropic.com, pay as you go). Without one, 003 is simply off.
+    anthropic_api_key: str = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY", ""))
+    claude_model: str = field(default_factory=lambda: os.environ.get("CLAUDE_MODEL", "claude-opus-5-5"))
+    claude_tts_voice: str = field(default_factory=lambda: os.environ.get("CLAUDE_TTS_VOICE",
+                                                                         "en-US-AndrewMultilingualNeural"))
     # How many recent messages Gemini sees each turn (older ones stay in the database).
     context_messages: int = field(default_factory=lambda: int(os.environ.get("CONTEXT_MESSAGES", "40")))
     # Start a fresh conversation after this many stored messages (long-term memories survive).
     max_history_messages: int = field(
         default_factory=lambda: int(os.environ.get("MAX_HISTORY_MESSAGES", "400"))
     )
+
+    # ---- rental search (/rentals) ----
+    # Facebook Marketplace via ScrapeCreators (https://scrapecreators.com). Optional: without it,
+    # only Craigslist is searched. Each Marketplace query costs 1 ScrapeCreators credit.
+    scrapecreators_api_key: str = field(default_factory=lambda: os.environ.get("SCRAPECREATORS_API_KEY", ""))
+    # Craigslist city subdomain, e.g. greenbay for greenbay.craigslist.org
+    craigslist_site: str = field(default_factory=lambda: os.environ.get("RENTALS_CRAIGSLIST_SITE", "greenbay"))
+    # Centre of the search: ZIP for Craigslist, coordinates for Marketplace (default: Humboldt Rd /
+    # Mount Mary Dr, east Green Bay).
+    rentals_postal: str = field(default_factory=lambda: os.environ.get("RENTALS_POSTAL", "54311"))
+    rentals_lat: float = field(default_factory=lambda: float(os.environ.get("RENTALS_LAT", "44.5225")))
+    rentals_lng: float = field(default_factory=lambda: float(os.environ.get("RENTALS_LNG", "-87.955")))
+    rentals_radius_miles: float = field(default_factory=lambda: float(os.environ.get("RENTALS_RADIUS_MILES", "8")))
+    rentals_max_price: int = field(default_factory=lambda: int(os.environ.get("RENTALS_MAX_PRICE", "1000")))
+    # Words that mark a listing as being in the preferred neighbourhood (ranked higher).
+    rentals_area_words: list[str] = field(default_factory=lambda: [w.strip().lower() for w in os.environ.get(
+        "RENTALS_AREA_WORDS",
+        "humboldt,mount mary,mt mary,st ann,st. ann,saint ann,st anne,st. anne,saint anne,st anthony,"
+        "st. anthony,baird creek,bellevue,east side,eastside,54311,nicolet,uwgb,finger rd,laverne,mossy oak",
+    ).split(",") if w.strip()])
+    rentals_fb_queries: list[str] = field(default_factory=lambda: [q.strip() for q in os.environ.get(
+        "RENTALS_FB_QUERIES", "apartment for rent,1 bedroom for rent,lower duplex for rent").split(",") if q.strip()])
+    # Daily alerts: these chats get new listings every day at RENTAL_ALERT_HOUR (their local time),
+    # unless they send /rentals off. Usually your own Telegram user id. Survives restarts, unlike
+    # turning alerts on with /rentals on (which is stored in the database).
+    rental_alert_chat_ids: set[int] = field(
+        default_factory=lambda: _int_set(os.environ.get("RENTAL_ALERT_CHAT_IDS", ""))
+    )
+    rental_alert_hour: int = field(default_factory=lambda: int(os.environ.get("RENTAL_ALERT_HOUR", "8")))
 
 
 settings = Settings()
