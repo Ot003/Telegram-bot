@@ -35,16 +35,18 @@ async def make_segment(visual: Path, narration: Path | None, seconds: float, siz
 
 def join_filter(durations: list[float], transitions: list[str], td: float = TRANSITION_SECONDS) -> tuple[str, str, str]:
     """filter_complex that chains segments with xfade/acrossfade (or hard cuts). Returns (graph, vlabel, alabel)."""
-    parts, v, a, t = [], "[0:v]", "[0:a]", durations[0]
+    # Same timebase on every video input, or xfade refuses to follow a hard cut (concat changes the timebase).
+    parts = [f"[{i}:v]settb=AVTB[s{i}]" for i in range(len(durations))]
+    v, a, t = "[s0]", "[0:a]", durations[0]
     for i in range(1, len(durations)):
         effect = TRANSITIONS.get(transitions[i - 1], "fade")
         nv, na = f"[v{i}]", f"[a{i}]"
         if effect is None:  # hard cut
-            parts.append(f"{v}[{i}:v]concat=n=2:v=1:a=0{nv}")
+            parts.append(f"{v}[s{i}]concat=n=2:v=1:a=0,settb=AVTB{nv}")
             parts.append(f"{a}[{i}:a]concat=n=2:v=0:a=1{na}")
             t += durations[i]
         else:
-            parts.append(f"{v}[{i}:v]xfade=transition={effect}:duration={td}:offset={t - td:.3f}{nv}")
+            parts.append(f"{v}[s{i}]xfade=transition={effect}:duration={td}:offset={t - td:.3f}{nv}")
             parts.append(f"{a}[{i}:a]acrossfade=d={td}{na}")
             t += durations[i] - td
         v, a = nv, na
