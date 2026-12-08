@@ -17,6 +17,8 @@ android {
         targetSdk = 35
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        // phones only (drops emulator libraries, ~19 MB)
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
 
     signingConfigs {
@@ -44,10 +46,6 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
-    }
-    // the speech model is already compressed; storing it as-is keeps installs fast
-    androidResources {
-        noCompress += listOf("mdl", "fst", "int", "conf", "mat", "txt")
     }
 }
 
