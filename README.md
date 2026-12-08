@@ -16,6 +16,8 @@ A personal assistant you talk to on Telegram. You can type to it or send voice n
 
 - **Two assistants, one chat.** Start a message with "003" (or say "double-oh-three" in a voice note) to talk to 003, a second assistant running on Claude. Say the bot's name, for example "OnnTyme, …", to switch back. Whoever you talked to last keeps answering until you say the other name. Both share memories, the to-do list, reminders and rental alerts, and each is told what the other just discussed. OnnTyme can also ask 003 for help with hard questions on its own. 003 needs `ANTHROPIC_API_KEY`, and each assistant replies in its own voice.
 
+- **003 on your phone.** An Android app listens for "003" in the background and answers out loud. It can also make calls, send texts, open apps, and set timers and alarms. On iPhone, "Hey Siri, 003" does the same through a Shortcut. Needs `PHONE_API_KEY`. See [phone/README.md](phone/README.md).
+
 Commands: `/direct`, `/go`, `/quality`, `/engine`, `/tasks`, `/reminders`, `/memory`, `/voice`, `/rentals`, `/reset`, `/help`. Anything else, just say it.
 
 ## Setup
@@ -62,6 +64,7 @@ Data (conversations, memories, tasks, reminders) is kept in SQLite at `DB_PATH`.
 | `assistant/voice.py` | Voice replies (uses `onntyme_media/voiceover.py`) |
 | `onntyme_media/` | Video making: script, scenes, voiceover, editing. [Details](onntyme_media/README.md) |
 | `assistant/storage.py` | SQLite persistence |
+| `phone/android/` | The 003 Android app (wake word, phone actions, spoken answers). Built by GitHub Actions. [Details](phone/README.md) |
 
 Gemini sees the most recent 40 messages of each chat (`CONTEXT_MESSAGES`), and saved memories carry over into fresh conversations.
 

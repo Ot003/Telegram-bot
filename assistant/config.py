@@ -64,6 +64,15 @@ class Settings:
     claude_model: str = field(default_factory=lambda: os.environ.get("CLAUDE_MODEL", "claude-opus-5-5"))
     claude_tts_voice: str = field(default_factory=lambda: os.environ.get("CLAUDE_TTS_VOICE",
                                                                          "en-US-AndrewMultilingualNeural"))
+    # ---- 003 phone app (Android app / iPhone Shortcut) ----
+    # The phone sends what you said to POST /api/003 with this key. Pick any long random string and type
+    # the same one into the app. Without it, the phone endpoint is off.
+    phone_api_key: str = field(default_factory=lambda: os.environ.get("PHONE_API_KEY", ""))
+    # Whose memories, tasks and reminders the phone uses: your Telegram user id. Defaults to the first
+    # id in ALLOWED_USER_IDS, so phone and Telegram share everything.
+    phone_chat_id: int = field(default_factory=lambda: int(os.environ.get("PHONE_CHAT_ID") or 0))
+    # 1 = also post each phone conversation into your Telegram chat, so you have a record.
+    phone_mirror: bool = field(default_factory=lambda: os.environ.get("PHONE_MIRROR_TO_TELEGRAM", "1") == "1")
     # How many recent messages Gemini sees each turn (older ones stay in the database).
     context_messages: int = field(default_factory=lambda: int(os.environ.get("CONTEXT_MESSAGES", "40")))
     # Start a fresh conversation after this many stored messages (long-term memories survive).

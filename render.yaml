@@ -14,6 +14,8 @@ services:
         sync: false        # your Telegram user id (the bot tells you it)
       - key: ANTHROPIC_API_KEY
         sync: false        # optional: turns on 003 (Claude) in the same chat
+      - key: PHONE_API_KEY
+        sync: false        # optional: lets the 003 phone app talk to the bot (phone/README.md)
       - key: SCRAPECREATORS_API_KEY
         sync: false        # optional: Facebook Marketplace for /rentals
       - key: RENTAL_ALERT_CHAT_IDS

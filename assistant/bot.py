@@ -587,6 +587,29 @@ class Bot:
                 log.exception("Rental alert for chat %s failed", chat_id)
         return sent
 
+    # ---------- 003 phone app ----------
+    async def phone_turn(self, text: str, device: str = "phone") -> str:
+        """One spoken request from the 003 phone app. Returns 003's reply as Telegram HTML."""
+        chat_id = self.settings.phone_chat_id or min(self.settings.allowed_user_ids, default=0)
+        text = text.strip()
+        if not chat_id:
+            return "The server doesn't know who you are yet: set ALLOWED_USER_IDS or PHONE_CHAT_ID."
+        if not self.claude:
+            return "003 isn't switched on: the server needs an ANTHROPIC_API_KEY."
+        _, stripped = wake_word(text)
+        text = stripped or text
+        if not text:
+            return "003 here. What do you need?"
+        async with self._chat_locks[chat_id]:
+            reply = await self.claude.respond(chat_id, f"(Said out loud to the 003 app on the user's {device}.) {text}",
+                                              via_voice=True)
+        if self.settings.phone_mirror:
+            try:
+                await self.tg.send_text(chat_id, f"📱 <i>{html.escape(text)}</i>\n\n<b>003:</b> {reply}")
+            except Exception:
+                log.exception("Couldn't mirror the phone conversation to Telegram")
+        return reply
+
     async def close(self) -> None:
         for t in list(self._tasks):
             t.cancel()
