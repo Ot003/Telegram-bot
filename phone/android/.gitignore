@@ -6,3 +6,4 @@ local.properties
 app/src/main/assets/model-en-us/
 *.jks
 *.keystore
+.kotlin/
