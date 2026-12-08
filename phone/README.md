@@ -17,7 +17,7 @@ Optional settings:
 ## 2. Android: always listening for "003"
 
 **Install**
-1. On the phone, open <https://github.com/ot003/telegram-bot/releases/tag/003-android> and tap **003.apk**.
+1. Get **003.apk** onto the phone. The GitHub Actions workflow publishes it at <https://github.com/ot003/telegram-bot/releases/tag/003-android>, or build it yourself (below).
 2. Open the download. Android asks to allow installs from your browser: allow it, then tap **Install**. Play Protect may warn that it doesn't know the app. Tap **More details → Install anyway**.
 
 **Set up**
@@ -53,6 +53,8 @@ Everything else goes to 003 on the server.
 **Updates.** Each change to the app builds a new `003.apk` on the same page. Builds are signed with a temporary key unless you set the signing secrets below, so Android may refuse to install an update over the old app. If it does, uninstall 003 first. Your settings need re-entering.
 
 To sign every build with the same key (updates install over the old app): create a keystore once with `keytool -genkeypair -v -keystore 003.jks -alias 003 -keyalg RSA -keysize 2048 -validity 10000`, then add the GitHub repository secrets `ANDROID_KEYSTORE_BASE64` (the output of `base64 -w0 003.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`003`) and `ANDROID_KEY_PASSWORD`.
+
+**Building it yourself.** Install the Android SDK, put the [small English Vosk model](https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip) in `phone/android/app/src/main/assets/model-en-us/` with a `uuid` file inside it containing `small-en-us-0.15`, then run `gradle assembleRelease` in `phone/android`. The APK is at `app/build/outputs/apk/release/app-release.apk`.
 
 ## 3. iPhone: "Hey Siri, 003"
 
