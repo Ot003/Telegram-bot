@@ -138,3 +138,17 @@ def test_phone_endpoint_needs_the_key(settings, monkeypatch):
     r = client.post("/api/003", json={"text": "hi", "device": "iPhone"}, headers={"Authorization": "Bearer sekret"})
     assert r.status_code == 200
     assert r.json() == {"reply": "Heard hi on iPhone", "reply_html": "<b>Heard</b> hi on iPhone"}
+
+
+def test_phone_turn_without_claude_uses_gemini(settings):
+    from dataclasses import replace
+    settings = replace(settings, anthropic_api_key="", allowed_user_ids=set())
+    storage = Storage(settings.db_path)
+    tg = FakeTelegram()
+    gemini = FakeClient([make_response([{"text": "Hi from OnnTyme."}])])
+    bot = Bot(settings, storage=storage, telegram=tg, brain=Brain(settings, storage, client=gemini))
+    assert bot.phone_chat_id() == -3  # nobody has messaged the bot yet: phone-only chat, no mirror
+    assert asyncio.run(bot.phone_turn("hello")) == "Hi from OnnTyme."
+    assert tg.sent == []
+    storage.set_setting(0, "owner_chat_id", "77")
+    assert bot.phone_chat_id() == 77

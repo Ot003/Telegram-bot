@@ -61,6 +61,15 @@ class MainActivity : Activity() {
     }
 
     private fun handleIntent(intent: Intent?) {
+        // one-tap setup link: agent003://setup?key=...&url=...
+        intent?.data?.takeIf { it.scheme == "agent003" }?.let { link ->
+            link.getQueryParameter("key")?.takeIf { it.isNotBlank() }?.let { prefs.apiKey = it }
+            link.getQueryParameter("url")?.takeIf { it.startsWith("https://") }?.let { prefs.serverUrl = it }
+            setContentView(buildUi())
+            toast("003 is set up. Starting…")
+            startListening()
+            return
+        }
         when (intent?.action) {
             // the assist gesture (long-press home) or the "tap to start" notification
             Intent.ACTION_ASSIST -> if (ready()) { WakeService.talkNow(this); moveTaskToBack(true) }

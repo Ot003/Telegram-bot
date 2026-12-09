@@ -22,6 +22,7 @@ from .telegram import Telegram
 from .tools import fmt_local, next_occurrence, user_tz
 from .voice import Voice, VoiceUnavailable
 
+PHONE_ONLY_CHAT = -3  # phone conversations when the server doesn't know your Telegram chat yet
 TELEGRAM_VIDEO_LIMIT = 50 * 1024 * 1024  # bots can upload up to 50 MB
 
 log = logging.getLogger(__name__)
@@ -128,6 +129,8 @@ class Bot:
             )
             return
 
+        if msg["chat"].get("type", "private") == "private":
+            self.storage.set_setting(0, "owner_chat_id", str(chat_id))  # the phone app shares this chat
         text = (msg.get("text") or msg.get("caption") or "").strip()
         if text.startswith("/") and await self.handle_command(chat_id, text):
             return
@@ -588,24 +591,41 @@ class Bot:
         return sent
 
     # ---------- 003 phone app ----------
+    def phone_chat_id(self) -> int:
+        """Whose memories the phone uses: PHONE_CHAT_ID, else the first allowed user, else whoever last
+        talked to the bot on Telegram, else a separate phone-only chat."""
+        if self.settings.phone_chat_id:
+            return self.settings.phone_chat_id
+        if self.settings.allowed_user_ids:
+            return min(self.settings.allowed_user_ids)
+        return int(self.storage.get_setting(0, "owner_chat_id", str(PHONE_ONLY_CHAT)) or PHONE_ONLY_CHAT)
+
     async def phone_turn(self, text: str, device: str = "phone") -> str:
-        """One spoken request from the 003 phone app. Returns 003's reply as Telegram HTML."""
-        chat_id = self.settings.phone_chat_id or min(self.settings.allowed_user_ids, default=0)
-        text = text.strip()
-        if not chat_id:
-            return "The server doesn't know who you are yet: set ALLOWED_USER_IDS or PHONE_CHAT_ID."
-        if not self.claude:
-            return "003 isn't switched on: the server needs an ANTHROPIC_API_KEY."
-        _, stripped = wake_word(text)
-        text = stripped or text
+        """One spoken request from the 003 phone app. Returns the reply as Telegram HTML.
+        003 (Claude) answers when ANTHROPIC_API_KEY is set; otherwise the Gemini assistant does."""
+        chat_id = self.phone_chat_id()
+        _, stripped = wake_word(text.strip())
+        text = stripped or text.strip()
         if not text:
             return "003 here. What do you need?"
+        said = f"(Said out loud to the 003 app on the user's {device}.) {text}"
         async with self._chat_locks[chat_id]:
-            reply = await self.claude.respond(chat_id, f"(Said out loud to the 003 app on the user's {device}.) {text}",
-                                              via_voice=True)
-        if self.settings.phone_mirror:
+            if self.claude:
+                reply = await self.claude.respond(chat_id, said, via_voice=True)
+            else:
+                try:
+                    reply = await self.brain.respond(chat_id, said, via_voice=True)
+                except genai_errors.APIError as e:
+                    log.error("Gemini API error %s: %s", e.code, e)
+                    reply = ("I've hit my free usage limit. Try again in a minute." if e.code == 429
+                             else "Something went wrong on my side. Try again.")
+                except Exception:
+                    log.exception("Phone turn failed")
+                    reply = "I couldn't reach my brain just now. Try again."
+        if self.settings.phone_mirror and chat_id != PHONE_ONLY_CHAT:
             try:
-                await self.tg.send_text(chat_id, f"📱 <i>{html.escape(text)}</i>\n\n<b>003:</b> {reply}")
+                name = "003" if self.claude else html.escape(self.settings.assistant_name)
+                await self.tg.send_text(chat_id, f"📱 <i>{html.escape(text)}</i>\n\n<b>{name}:</b> {reply}")
             except Exception:
                 log.exception("Couldn't mirror the phone conversation to Telegram")
         return reply
