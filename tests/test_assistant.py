@@ -150,3 +150,40 @@ def test_commands(settings):
     asyncio.run(bot.handle_command(3, "/voice always"))
     assert "Buy milk" in tg.sent[0][1]
     assert storage.get_setting(3, "voice") == "always"
+
+
+def test_retired_gemini_model_is_replaced(tmp_path):
+    import asyncio as _a
+    from types import SimpleNamespace
+    from google.genai import errors as genai_errors
+    from assistant.brain import Brain
+    from assistant.config import Settings
+    from assistant.storage import Storage
+
+    names = ["gemini-2.5-flash", "gemini-3-flash-lite-preview", "gemini-3.1-flash-lite", "gemini-3.1-flash-image",
+             "gemini-3.1-pro", "text-embedding-005"]
+
+    class Models:
+        def __init__(self):
+            self.used = []
+
+        async def list(self):
+            async def gen():
+                for n in names:
+                    yield SimpleNamespace(name="models/" + n, supported_actions=["generateContent"])
+            return gen()
+
+        async def generate_content(self, model, **kw):
+            self.used.append(model)
+            if model == "gemini-flash-lite-latest":
+                raise genai_errors.ClientError(404, {"error": {"code": 404, "message": "not found",
+                                                               "status": "NOT_FOUND"}})
+            return "ok"
+
+    models = Models()
+    client = SimpleNamespace(aio=SimpleNamespace(models=models))
+    s = Settings(telegram_token="x", db_path=str(tmp_path / "m.db"), model="gemini-flash-lite-latest")
+    brain = Brain(s, Storage(s.db_path), client=client)
+    assert _a.run(brain._generate(contents="hi")) == "ok"
+    assert brain.model == "gemini-3.1-flash-lite"
+    assert models.used == ["gemini-flash-lite-latest", "gemini-3.1-flash-lite"]
