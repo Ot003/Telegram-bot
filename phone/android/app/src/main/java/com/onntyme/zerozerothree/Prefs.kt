@@ -7,7 +7,7 @@ class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("agent003", Context.MODE_PRIVATE)
 
     var serverUrl: String
-        get() = sp.getString("server_url", "") ?: ""
+        get() = sp.getString("server_url", DEFAULT_SERVER) ?: DEFAULT_SERVER
         set(v) = sp.edit().putString("server_url", v.trim().trimEnd('/')).apply()
 
     var apiKey: String
@@ -25,4 +25,8 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putBoolean("follow_up", v).apply()
 
     val configured: Boolean get() = serverUrl.startsWith("http") && apiKey.isNotEmpty()
+
+    companion object {
+        const val DEFAULT_SERVER = "https://telegram-bot-sxhj.onrender.com"
+    }
 }

@@ -45,17 +45,21 @@ async def lifespan(_app: FastAPI):
     if settings.keep_awake and settings.webhook_url:
         background.append(asyncio.create_task(keep_awake(bot, settings.webhook_url)))
 
-    if settings.mode == "webhook":
-        if not settings.webhook_url:
-            raise RuntimeError("MODE=webhook needs WEBHOOK_URL (your server's public https:// address).")
-        await bot.tg.call("setWebhook", url=f"{settings.webhook_url}/webhook", secret_token=webhook_secret,
-                          allowed_updates=["message"], drop_pending_updates=False)
-        log.info("Webhook registered at %s/webhook", settings.webhook_url)
-    else:
+    if settings.mode == "webhook" and not settings.webhook_url:
+        raise RuntimeError("MODE=webhook needs WEBHOOK_URL (your server's public https:// address).")
+    try:
+        if settings.mode == "webhook":
+            await bot.tg.call("setWebhook", url=f"{settings.webhook_url}/webhook", secret_token=webhook_secret,
+                              allowed_updates=["message"], drop_pending_updates=False)
+            log.info("Webhook registered at %s/webhook", settings.webhook_url)
+        me = await bot.tg.call("getMe")
+        log.info("%s is running as @%s (%s mode)", settings.assistant_name, me.get("username"), settings.mode)
+    except Exception as e:
+        # A bad or revoked TELEGRAM_BOT_TOKEN shouldn't take down the rest (the 003 phone app, reminders).
+        log.error("Telegram isn't working: %s. Check TELEGRAM_BOT_TOKEN (BotFather -> /mybots -> API Token). "
+                  "The phone app still works.", e)
+    if settings.mode != "webhook":
         background.append(asyncio.create_task(bot.poll_forever()))
-
-    me = await bot.tg.call("getMe")
-    log.info("%s is running as @%s (%s mode)", settings.assistant_name, me.get("username"), settings.mode)
     try:
         yield
     finally:

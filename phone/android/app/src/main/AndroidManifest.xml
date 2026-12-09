@@ -44,6 +44,13 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- one-tap setup link: agent003://setup?key=... -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="agent003" android:host="setup" />
+            </intent-filter>
             <!-- long-press the home/assist button to talk to 003 right away -->
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
