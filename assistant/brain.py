@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import datetime, timezone
 from typing import Any
 
 from google import genai
+from google.genai import errors as genai_errors
 from google.genai import types
 
 from .config import Settings
@@ -86,6 +88,7 @@ class Brain:
         self.tools = ToolRunner(storage, settings.default_timezone)
         self.rentals = RentalFinder(settings, storage)
         self.partner: Any = None  # ClaudeBrain, set by Bot when ANTHROPIC_API_KEY is configured
+        self.model = settings.model  # replaced automatically if Google retires it
         self.config = types.GenerateContentConfig(
             system_instruction=build_system_prompt(settings.assistant_name),
             tools=[types.Tool(function_declarations=[
@@ -139,9 +142,7 @@ class Brain:
         for _ in range(MAX_TOOL_ROUNDS):
             history = trim_history([m["content"] for m in self.storage.load_history(chat_id)],
                                    self.settings.context_messages)
-            resp = await self.client.aio.models.generate_content(
-                model=self.settings.model, contents=[from_dict(c) for c in history], config=self.config,
-            )
+            resp = await self._generate(contents=[from_dict(c) for c in history], config=self.config)
             candidate = resp.candidates[0] if resp.candidates else None
             if candidate is None or candidate.content is None or not candidate.content.parts:
                 reason = getattr(candidate, "finish_reason", None) or getattr(resp, "prompt_feedback", None)
@@ -164,6 +165,37 @@ class Brain:
         else:
             replies.append("(I stopped after too many steps — tell me if you want me to keep going.)")
         return "\n\n".join(replies).strip() or "Done."
+
+    async def _generate(self, **kw: Any) -> Any:
+        """generate_content, switching to a current model once if Google no longer has ours."""
+        try:
+            return await self.client.aio.models.generate_content(model=self.model, **kw)
+        except genai_errors.APIError as e:
+            if e.code != 404:
+                raise
+            replacement = await self.pick_model()
+            if not replacement or replacement == self.model:
+                raise
+            log.warning("Gemini model %s is gone; switching to %s (set GEMINI_MODEL to choose)", self.model, replacement)
+            self.model = replacement
+            return await self.client.aio.models.generate_content(model=self.model, **kw)
+
+    async def pick_model(self) -> str | None:
+        """The cheapest current Flash model this key can use (Flash-Lite has the biggest free allowance)."""
+        names = []
+        async for m in await self.client.aio.models.list():
+            actions = getattr(m, "supported_actions", None) or []
+            name = (m.name or "").removeprefix("models/")
+            if "generateContent" in actions and name.startswith("gemini") and "flash" in name:
+                names.append(name)
+
+        def rank(n: str) -> tuple:
+            special = any(w in n for w in ("image", "tts", "live", "audio", "thinking", "exp", "embedding"))
+            version = [int(x) for x in re.findall(r"gemini-(\d+)(?:\.(\d+))?", n)[0] if x] if \
+                re.search(r"gemini-\d", n) else [0]
+            return (not special, "lite" in n, "preview" not in n, n.endswith("latest"), version)
+
+        return max(names, key=rank) if names else None
 
     # ---------- tools that need their own Gemini call ----------
     async def _run_tool(self, chat_id: int, name: str, args: dict[str, Any]) -> tuple[str, bool]:
@@ -195,7 +227,7 @@ class Brain:
 
     async def _grounded(self, prompt: str, tool: types.Tool) -> str:
         resp = await self.client.aio.models.generate_content(
-            model=self.settings.model, contents=prompt, config=types.GenerateContentConfig(tools=[tool]),
+            model=self.model, contents=prompt, config=types.GenerateContentConfig(tools=[tool]),
         )
         text = resp.text or "No results."
         sources = []
@@ -209,7 +241,7 @@ class Brain:
 
     async def transcribe(self, audio: bytes, mime_type: str = "audio/ogg") -> str:
         resp = await self.client.aio.models.generate_content(
-            model=self.settings.model,
+            model=self.model,
             contents=[types.Part.from_bytes(data=audio, mime_type=mime_type),
                       "Transcribe this voice message exactly, in its original language. "
                       "Reply with only the transcript, or nothing if there is no speech."],
