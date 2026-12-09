@@ -103,3 +103,38 @@ def test_003_without_key_stays_with_onntyme(settings):
     asyncio.run(bot.handle_update(msg("003")))
     assert "ANTHROPIC_API_KEY" in tg.sent[-1][1]
     assert storage.get_setting(42, "active_assistant") == "onntyme"
+
+
+def test_phone_turn_uses_003_and_mirrors_to_telegram(settings):
+    storage = Storage(settings.db_path)
+    tg = FakeTelegram()
+    brain = Brain(settings, storage, client=FakeClient([]))
+    fake = FakeAnthropic([claude_msg([{"type": "text", "text": "Done, <b>milk</b> is on your list."}])])
+    bot = Bot(settings, storage=storage, telegram=tg, brain=brain,
+              claude=ClaudeBrain(settings, storage, brain, client=fake))
+    reply = asyncio.run(bot.phone_turn("003 add milk to my list"))
+    assert reply == "Done, <b>milk</b> is on your list."
+    said = fake.calls[0]["messages"][0]["content"]
+    assert "voice message" in said[0]["text"] and said[1]["text"].endswith("add milk to my list")
+    assert "003 add" not in said[1]["text"]
+    assert tg.sent[-1][0] == 42 and "add milk to my list" in tg.sent[-1][1]
+
+
+def test_phone_endpoint_needs_the_key(settings, monkeypatch):
+    from dataclasses import replace
+    from fastapi.testclient import TestClient
+    import main
+
+    monkeypatch.setattr(main, "settings", replace(settings, phone_api_key="sekret"))
+
+    class FakeBot:
+        async def phone_turn(self, text, device):
+            return f"<b>Heard</b> {text} on {device}"
+
+    monkeypatch.setattr(main, "bot", FakeBot())
+    client = TestClient(main.app)  # no lifespan: not used as a context manager
+    assert client.post("/api/003", json={"text": "hi"}).status_code == 401
+    assert client.post("/api/003", json={"text": "hi"}, headers={"Authorization": "Bearer nope"}).status_code == 401
+    r = client.post("/api/003", json={"text": "hi", "device": "iPhone"}, headers={"Authorization": "Bearer sekret"})
+    assert r.status_code == 200
+    assert r.json() == {"reply": "Heard hi on iPhone", "reply_html": "<b>Heard</b> hi on iPhone"}

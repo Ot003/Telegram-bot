@@ -14,9 +14,11 @@ import secrets
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Header, HTTPException, Request
+from pydantic import BaseModel, Field
 
 from assistant.bot import Bot
 from assistant.config import settings
+from assistant.voice import Voice
 
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -91,6 +93,24 @@ async def telegram_webhook(req: Request, x_telegram_bot_api_secret_token: str | 
     assert bot is not None
     bot.submit(update)  # process in the background; Telegram wants a fast 200
     return {"ok": True}
+
+
+class PhoneRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    device: str = Field(default="phone", max_length=40)
+
+
+@app.post("/api/003")
+async def phone_003(body: PhoneRequest, authorization: str | None = Header(default=None)):
+    """The 003 phone app (Android) or iPhone Shortcut sends what you said here and speaks the answer."""
+    if not settings.phone_api_key:
+        raise HTTPException(status_code=503, detail="Set PHONE_API_KEY on the server to use the phone app.")
+    token = (authorization or "").removeprefix("Bearer ").strip()
+    if not secrets.compare_digest(token.encode(), settings.phone_api_key.encode()):
+        raise HTTPException(status_code=401, detail="wrong key")
+    assert bot is not None
+    reply = await bot.phone_turn(body.text, body.device)
+    return {"reply": Voice.speakable(reply), "reply_html": reply}
 
 
 if __name__ == "__main__":

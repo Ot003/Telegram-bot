@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 003 app icon: a black disc with a gold ring and "003" -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#0B0B0F" android:pathData="M54,4a50,50 0 1,0 0.01,0z" />
+    <path android:strokeColor="#D4AF37" android:strokeWidth="4" android:fillColor="#00000000"
+        android:pathData="M54,12a42,42 0 1,0 0.01,0z" />
+    <!-- 0 -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:fillColor="#00000000"
+        android:pathData="M30,42 a8,12 0 1,0 0.01,0z" />
+    <!-- 0 -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="5" android:fillColor="#00000000"
+        android:pathData="M54,42 a8,12 0 1,0 0.01,0z" />
+    <!-- 3 -->
+    <path android:strokeColor="#D4AF37" android:strokeWidth="5" android:fillColor="#00000000"
+        android:strokeLineCap="round"
+        android:pathData="M70,44 Q78,40 84,44 Q88,50 78,54 Q88,58 84,64 Q78,68 70,64" />
+</vector>
