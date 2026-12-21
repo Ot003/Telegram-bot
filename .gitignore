@@ -4,3 +4,6 @@ __pycache__/
 .pytest_cache/
 *.zip
 media_output/
+
+# Generated episode videos (delivered to user, not source)
+videos/
