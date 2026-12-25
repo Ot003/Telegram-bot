@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Hologram business card</title>
+<meta name="claude:search" content="An interactive digital business card for a phone. A glowing hologram figure rises out of a coral card, speaks a greeting with captions, and can be placed over the camera view. Has floating social icons, a save-contact button and a try-your-photo option. Also known as an NFC card page, AR card or link-in-bio page.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#06201f">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#06201f;--ink:#e9fbf6;--soft:#a3cbc4;--holo:#8ff5e4;--hot:#ff7352}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Familjen Grotesk",system-ui,sans-serif;overflow-x:clip}
+main{min-height:100%;display:grid;grid-template-rows:minmax(340px,1fr) auto;max-width:1240px;margin:auto}
+#stage{position:relative;touch-action:pan-y}
+canvas,#cam{position:absolute;inset:0;width:100%;height:100%}
+#cam{object-fit:cover}
+#info{padding:4px 20px 24px;display:grid;gap:14px;align-content:center;width:100%;max-width:520px;margin:auto}
+h1{font-size:clamp(34px,9vw,52px);line-height:1.05;margin:0;font-weight:700;letter-spacing:-.02em;overflow-wrap:anywhere}
+p{margin:0}
+#role{color:var(--soft);font-size:18px;margin-top:4px}
+#cap{min-height:4.5em;color:var(--soft)}
+#cap .on{color:var(--ink)}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+button,.btn{font:inherit;font-weight:500;color:var(--ink);background:#12403c;border:0;border-radius:12px;min-height:48px;padding:10px 18px;cursor:pointer;flex:1 1 130px;text-align:center}
+button:hover{background:#195650}
+#save{background:var(--hot);color:#2a0a02;font-weight:700;flex-basis:100%}
+#save:hover{background:#ff8a6d}
+:focus-visible,.btn:focus-within{outline:3px solid var(--ink);outline-offset:3px}
+#links a{position:absolute;width:48px;height:48px;display:grid;place-items:center;border-radius:50%;color:var(--holo);background:#0d3532;animation:bob 5s ease-in-out infinite}
+#links a:hover{background:var(--holo);color:var(--bg)}
+#links svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+@keyframes bob{50%{transform:translateY(-9px)}}
+#note{font-size:14px;color:var(--soft)}
+.btn{position:relative;display:inline-block;overflow:hidden}
+.btn input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;font-size:16px}
+#msg:empty{display:none}
+#msg{color:var(--ink)}
+#manual{background:#0d3532;border-radius:12px;padding:14px 16px;white-space:pre-line;overflow-wrap:anywhere;user-select:all}
+#arbar{display:none}
+.ar{overflow:hidden}
+.ar #stage{position:fixed;inset:0;z-index:5;background:#000;touch-action:none}
+.ar #links,.ar #info{display:none}
+.ar #arbar{display:flex;gap:12px;align-items:center;position:absolute;z-index:2;left:16px;right:16px;bottom:24px;max-width:520px;margin:auto;background:#06201f;padding:10px;border-radius:16px}
+#arbar label{display:flex;align-items:center;gap:10px;flex:3;padding-left:8px}
+#arbar button{flex:1 0 auto}
+#size{flex:1;width:100%;min-height:44px;accent-color:var(--holo)}
+@media(min-width:860px){main{grid-template:1fr/1.25fr 1fr;padding:0 24px}#stage{min-height:600px}}
+@media(prefers-reduced-motion:reduce){#links a{animation:none}}
+</style></head><body>
+<main>
+ <section id="stage" aria-label="Hologram">
+  <video id="cam" playsinline muted hidden></video>
+  <canvas id="holo" role="img" aria-label="A glowing hologram rising out of a business card"></canvas>
+  <nav id="links" aria-label="Social links"></nav>
+  <div id="arbar"><label for="size">Size <input id="size" type="range" min="40" max="160" value="90"></label><button id="leave">Close</button></div>
+ </section>
+ <section id="info">
+  <div><h1 id="name"></h1><p id="role"></p></div>
+  <p id="cap"></p>
+  <div class="row">
+   <button id="save">Save contact</button>
+   <button id="talk">Play greeting</button>
+   <button id="room">Show in my room</button>
+  </div>
+  <p id="msg" role="status"></p>
+  <div id="manual" hidden></div>
+  <div id="try" hidden class="row">
+   <span class="btn">Try your photo<input id="pick" type="file" accept="image/*" aria-label="Try your photo"></span>
+   <p id="note">Sample details, figure and voice. A photo you try stays on this device.</p>
+  </div>
+ </section>
+</main>
+<script src="card.js"></script>
+<script>
+{
+const C=window.CARD,$=i=>document.getElementById(i),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const say=t=>$('msg').textContent=t;
+$('name').textContent=C.name;
+$('role').textContent=[C.title,C.company].filter(Boolean).join(', ');
+document.title=C.sample?'Hologram business card':C.name;
+$('try').hidden=!C.sample;
+
+/* floating links */
+const ICON={
+ instagram:'<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4.2"/><path d="M17.3 6.7h.01"/>',
+ tiktok:'<path d="M13.5 3v12.2a3.9 3.9 0 1 1-3.9-3.9M13.5 3c.3 3 2.300 5 5.500 5.200"/>',
+ youtube:'<rect x="2" y="5" width="20" height="14" rx="4"/><path d="M10 9.200v5.600l5-2.800z" fill="currentColor"/>',
+ linkedin:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7.500 10.500v6M7.500 7.300v.01M11.500 16.500v-6M11.500 13.200c0-3.500 5-3.600 5 0v3.300"/>',
+ website:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>',
+ email:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>'};
+const SPOT=[[5,14],[83,10],[3,40],[84,36],[7,66],[82,62]];
+Object.entries({...C.social,website:C.website,email:C.email&&'mailto:'+C.email})
+ .filter(([k,u])=>ICON[k]&&/^(https:|mailto:)/.test(u||'')).forEach(([k,u],i)=>{
+  const a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener';a.ariaLabel=a.title=k[0].toUpperCase()+k.slice(1);
+  a.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ICON[k]+'</svg>';
+  a.style.cssText=`left:${SPOT[i][0]}%;top:${SPOT[i][1]}%;animation-delay:${-i*.8}s`;$('links').append(a)});
+
+/* figure: stacked slices of a bust, y up, front is +z */
+const PROF=[[-.78,.95,.38,0],[-.55,.92,.36,0],[-.36,.8,.31,0],[-.24,.52,.25,0],[-.14,.27,.21,0],[0,.205,.2,0],[.1,.205,.21,0],[.15,.2,.25,.06],[.22,.275,.33,.04],[.35,.335,.38,.02],[.5,.365,.41,0],[.66,.38,.42,-.01],[.8,.345,.39,-.01],[.9,.265,.31,-.01],[.97,.15,.18,0],[1,.03,.04,0]];
+const R=116,N=100,P=[],g=(d,s)=>Math.exp(-(d*d)/(2*s*s));
+const prof=y=>{let i=1;while(i<PROF.length-1&&PROF[i][0]<y)i++;const a=PROF[i-1],b=PROF[i];let t=(y-a[0])/(b[0]-a[0]);t=t*t*(3-2*t);return[1,2,3].map(k=>a[k]+(b[k]-a[k])*t)};
+for(let r=0;r<R;r++){const y=-.78+1.78*r/(R-1),[rx,rz,oz]=prof(y),row=[];
+ for(let n=0;n<N;n++){const a=n/N*2*Math.PI;let x=rx*Math.sin(a),z=rz*Math.cos(a)+oz;
+  if(y>.08&&Math.cos(a)>0){const ax=Math.abs(x);
+   const nose=y>.36&&y<.6?.1*(1-(y-.36)/.24):.1*g(y-.36,.018);
+   z+=nose*g(x,.038)-.055*g(ax-.14,.06)*g(y-.535,.04)+.028*g(ax-.14,.035)*g(y-.53,.022)+.025*g(ax-.13,.09)*g(y-.61,.022)
+     +.03*g(x,.075)*(g(y-.285,.014)+g(y-.24,.016))-.02*g(x,.09)*g(y-.262,.008)+.03*g(x,.07)*g(y-.165,.03)}
+  if(y>.36&&y<.6)x+=Math.sign(x)*.055*g(Math.abs(Math.sin(a))-1,.02)*g(y-.48,.07);
+  row.push([x,y,z,0,0,0])}
+ P.push(row)}
+P.forEach((row,r)=>row.forEach((p,n)=>{const a=row[(n+1)%N],b=row[(n+N-1)%N],c=P[Math.min(r+1,R-1)][n],d=P[Math.max(r-1,0)][n];
+ const u=[a[0]-b[0],a[1]-b[1],a[2]-b[2]],v=[c[0]-d[0],c[1]-d[1],c[2]-d[2]];
+ const m=[v[1]*u[2]-v[2]*u[1],v[2]*u[0]-v[0]*u[2],v[0]*u[1]-v[1]*u[0]].map(k=>-k),l=Math.hypot(...m)||1,s=(m[0]*p[0]+m[2]*p[2])<0?-1:1;
+ p[3]=s*m[0]/l;p[4]=s*m[1]/l;p[5]=s*m[2]/l}));
+
+const cv=$('holo'),ctx=cv.getContext('2d'),off=document.createElement('canvas'),ox=off.getContext('2d');
+let W=1,H=1,D=1,media=null,talking=false,mouth=0,ar=false,pos={x:.5,y:.5},look=0,want=0;
+const fit=()=>{D=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*D;cv.height=H*D;if(still)draw(900)};
+const B=10;
+function bust(cx,cy,s,t){
+ const ry=(still?-.3:Math.sin(t/2600)*.38)+look,c=Math.cos(ry),q=Math.sin(ry),tilt=.1,paths=Array.from({length:B},()=>new Path2D()),scan=still?9:(t/2400%1.5)*1.78-.9;
+ for(let r=0;r<R;r++){const row=P[r];let px,py,has=false;const y0=row[0][1],fade=Math.min(1,Math.max(0,(y0+.8)/.42)),hit=.45*g(y0-scan,.025);
+  for(let n=0;n<=N;n++){const p=row[n%N],nz=-p[3]*q+p[5]*c,nx=p[3]*c+p[5]*q;
+   let y=p[1];if(y>.12&&y<.262&&p[2]>.1)y-=mouth*.035*g(p[0],.13);
+   const x=p[0]*c+p[2]*q,z=-p[0]*q+p[2]*c,k=1/(1-z*.16),X=cx+x*s*k,Y=cy-(y*Math.cos(tilt)+z*tilt)*s*k;
+   if(has&&nz>-.05){const d=Math.max(0,-.5*nx+.42*p[4]+.7*nz),i=(.06+.8*d*d*d+.4*(1-nz)**3+hit)*fade,b=Math.min(B-1,i*B|0);
+    if(i>.02){paths[b].moveTo(px,py);paths[b].lineTo(X,Y)}}
+   px=X;py=Y;has=true}}
+ ctx.globalCompositeOperation='lighter';ctx.strokeStyle='#8ff5e4';ctx.lineWidth=Math.max(1,s*.0095);
+ paths.forEach((p,i)=>{ctx.globalAlpha=(i+.6)/B;ctx.stroke(p)});
+ ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
+function picture(cx,cy,s,t){
+ const w=media.videoWidth||media.naturalWidth,h=media.videoHeight||media.naturalHeight;if(!w)return;
+ const bh=s*1.95,bw=Math.min(bh*w/h,s*1.9),sc=Math.max(bw/w,bh/h),dw=w*sc,dh=h*sc;
+ off.width=Math.max(1,bw*D);off.height=Math.max(1,bh*D);ox.setTransform(D,0,0,D,0,0);
+ const im=()=>ox.drawImage(media,(bw-dw)/2,(bh-dh)*.2,dw,dh),op=(o,f)=>{ox.globalCompositeOperation=o;ox.fillStyle=f;ox.fillRect(0,0,bw,bh)};
+ im();op('saturation','#777');op('multiply','#9ffbea');op('color-dodge','#161c1b');
+ ox.globalCompositeOperation='destination-in';im();
+ ox.globalCompositeOperation='destination-out';ox.fillStyle='rgba(0,0,0,.42)';
+ for(let y=(still?0:t/90%4);y<bh;y+=4)ox.fillRect(0,y,bw,1.5);
+ let f=ox.createLinearGradient(0,0,0,bh);f.addColorStop(0,'#0000');f.addColorStop(.1,'#000');f.addColorStop(.7,'#000');f.addColorStop(1,'#0000');op('destination-in',f);
+ f=ox.createLinearGradient(0,0,bw,0);f.addColorStop(0,'#0000');f.addColorStop(.2,'#000');f.addColorStop(.8,'#000');f.addColorStop(1,'#0000');op('destination-in',f);
+ ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.9+(talking?mouth*.1:0);
+ const sk=(still?0:Math.sin(t/2600)*.03)+look*.08;ctx.save();ctx.translate(cx,cy+s*.78);ctx.transform(1-Math.abs(sk),0,sk,1,0,0);
+ ctx.drawImage(off,-bw/2,-bh,bw,bh);ctx.restore();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
+function base(cx,y,s){ // the business card, lying flat, and its light
+ const w=s*.86,d=s*.2,quad=(dy,c)=>{ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(cx-w*.8,y-d+dy);ctx.lineTo(cx+w*.8,y-d+dy);ctx.lineTo(cx+w,y+d+dy);ctx.lineTo(cx-w,y+d+dy);ctx.fill()};
+ quad(s*.05,'#0008');quad(s*.022,'#b23f25');quad(0,'#ff7352');
+ ctx.fillStyle='#ffe1d8';ctx.globalAlpha=.75;ctx.beginPath();ctx.ellipse(cx,y-d*.1,w*.42,d*.5,0,0,7);ctx.fill();ctx.globalAlpha=1;
+ ctx.strokeStyle='#5e1808';ctx.lineWidth=Math.max(1.5,s*.012);ctx.lineCap='round';
+ for(let i=1;i<4;i++){ctx.beginPath();ctx.ellipse(cx+w*.62,y+d*.42,w*.05*i,d*.2*i,0,-.8,.8);ctx.stroke()}
+ const l=ctx.createLinearGradient(0,y,0,y-s*.95);l.addColorStop(0,'#8ff5e466');l.addColorStop(1,'#8ff5e400');
+ ctx.fillStyle=l;ctx.beginPath();ctx.moveTo(cx-w*.42,y);ctx.lineTo(cx-s*.95,y-s*.95);ctx.lineTo(cx+s*.95,y-s*.95);ctx.lineTo(cx+w*.42,y);ctx.fill()}
+function draw(t){
+ ctx.setTransform(D,0,0,D,0,0);ctx.clearRect(0,0,W,H);
+ let s=Math.min(H*.44,W*.42),cx=W/2,cy=H*.52;
+ if(ar){s=Math.min(W,H)*.45*$('size').value/100;cx=W*pos.x;cy=H*pos.y}
+ else{const b=ctx.createRadialGradient(cx,cy,0,cx,cy,s*1.35);b.addColorStop(0,'#14605a');b.addColorStop(1,'#14605a00');ctx.fillStyle=b;ctx.fillRect(0,0,W,H)}
+ base(cx,cy+s*.84,s);
+ look+=(want-look)*.08;const m=talking?.25+.75*Math.abs(Math.sin(t/83)*Math.sin(t/211)):0;mouth+=(m-mouth)*.4;
+ media?picture(cx,cy,s,t):bust(cx,cy,s,t)}
+const ro=new ResizeObserver(fit);ro.observe(cv);fit();
+let last=0;const loop=t=>{if(t-last>30){last=t;draw(t)}requestAnimationFrame(loop)};
+if(!still)requestAnimationFrame(loop);else addEventListener('input',()=>draw(900));
+
+/* your own photo or video */
+const usePhoto=src=>{const i=new Image();i.onload=()=>{media=i;if(still)draw(900)};i.onerror=()=>say("That picture couldn't be opened. Try a JPEG or PNG.");i.src=src};
+if(C.video){const v=document.createElement('video');Object.assign(v,{src:C.video,loop:true,muted:true,playsInline:true});
+ v.onloadeddata=()=>{media=v;if(still)draw(900);else v.play().catch(()=>{})};v.onerror=()=>C.photo&&usePhoto(C.photo);v.load()}
+else if(C.photo)usePhoto(C.photo);
+$('pick').onchange=e=>{const f=e.target.files[0];if(f){say('');usePhoto(URL.createObjectURL(f))}};
+
+/* greeting */
+const words=C.greeting.split(' ').map((w,i)=>{const s=document.createElement('span');s.textContent=w+' ';s.className='on';$('cap').append(s);return s});
+let tick,audio,run=0;
+const mark=n=>words.forEach((s,i)=>s.className=i<=n?'on':'');
+const stop=()=>{run++;clearInterval(tick);talking=false;audio?.pause();window.speechSynthesis?.cancel();mark(1e9);$('talk').textContent='Play greeting';if(still)draw(900)};
+$('talk').onclick=()=>{
+ if(talking)return stop();
+ const id=++run,end=()=>id===run&&stop();talking=true;$('talk').textContent='Stop';mark(0);
+ const timed=()=>{const t0=Date.now();clearInterval(tick);tick=setInterval(()=>{const n=(Date.now()-t0)/330|0;n<words.length?mark(n):end()},80)};
+ if(C.audio){audio=new Audio(C.audio);audio.ontimeupdate=()=>id===run&&audio.duration&&mark(audio.currentTime/audio.duration*words.length|0);audio.onended=end;
+  audio.play().catch(()=>{if(id===run){say("The recording couldn't play, so here are the words.");timed()}});return}
+ if(!window.speechSynthesis)return timed();
+ timed();const u=new SpeechSynthesisUtterance(C.greeting);u.lang='en-US';
+ u.onboundary=e=>{if(id!==run)return;clearInterval(tick);mark(C.greeting.slice(0,e.charIndex).split(' ').length-1)};
+ u.onend=end;speechSynthesis.cancel();speechSynthesis.speak(u)};
+
+/* save contact */
+const esc=s=>String(s).replace(/\\/g,'\\\\').replace(/\r?\n/g,'\\n').replace(/([,;])/g,'\\$1');
+const parts=C.name.trim().split(/\s+/),family=parts.length>1?parts.pop():'';
+const vcf=['BEGIN:VCARD','VERSION:3.0',`N:${esc(family)};${esc(parts.join(' '))};;;`,'FN:'+esc(C.name),C.company&&'ORG:'+esc(C.company),C.title&&'TITLE:'+esc(C.title),
+ C.phone&&'TEL;TYPE=CELL:'+C.phone.replace(/[^+\d]/g,''),C.email&&'EMAIL:'+esc(C.email),C.website&&'URL:'+C.website,
+ ...Object.entries(C.social||{}).filter(e=>e[1]).map(([k,u])=>`X-SOCIALPROFILE;TYPE=${k}:${u}`),'END:VCARD',''].filter((v,i,a)=>v||i===a.length-1).join('\r\n');
+const file=C.name.replace(/[^\w-]+/g,'-')+'.vcf';
+const hosted=!!window.claude?.use;let saver=null;if(hosted)window.claude.use('downloads').then(d=>saver=d).catch(()=>{});
+const manual=()=>{$('manual').textContent=[C.name,C.title,C.company,C.phone,C.email,C.website].filter(Boolean).join('\n');$('manual').hidden=false;say('Saving a contact file is blocked here. The details are below to copy.')};
+$('save').onclick=async()=>{
+ if(hosted){if(!saver)return manual();try{await saver.save({filename:file,data:new Blob([vcf],{type:'text/vcard'})});say('Open the file to add the contact.')}catch{manual()}return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([vcf],{type:'text/vcard;charset=utf-8'}));a.download=file;document.body.append(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),6e4);say('Open the file to add the contact.')};
+
+/* camera view */
+let stream,opening=false;
+const leave=()=>{ar=false;document.body.classList.remove('ar');stream?.getTracks().forEach(t=>t.stop());stream=null;$('cam').srcObject=null;$('cam').hidden=true;$('room').focus()};
+$('room').onclick=async()=>{if(opening)return;opening=true;say('');
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false});
+  $('cam').srcObject=stream;$('cam').hidden=false;pos={x:.5,y:.45};ar=true;document.body.classList.add('ar');$('leave').focus();await $('cam').play()}
+ catch(e){if(ar)leave();say(e.name==='NotFoundError'?'No camera was found on this device.':"The camera isn't available here. Allow camera access, or open the page in your phone's browser.")}
+ opening=false};
+$('leave').onclick=leave;addEventListener('keydown',e=>e.key==='Escape'&&ar&&leave());
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&ar)leave()});
+cv.onpointerdown=e=>{if(ar)cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(ar){if(e.buttons&&e.isPrimary){pos.x=Math.min(1,Math.max(0,pos.x+e.movementX/W));pos.y=Math.min(1,Math.max(0,pos.y+e.movementY/H));if(still)draw(900)}}
+ else if(!still)want=(e.offsetX/W-.5)*.9};
+cv.onpointerleave=()=>want=0;
+}
+</script></body></html>
