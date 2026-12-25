@@ -24,6 +24,7 @@ window.CARD = {
 
   // Optional files, placed in this folder:
   audio: "", // "greeting.mp3": your recording. Empty = the phone's built-in voice.
+  timing: [], // optional: the second each greeting word starts in the recording
   photo: "", // "me.png": waist-up, plain dark or transparent background.
   video: "", // "me.mp4": a short silent loop. Used instead of the photo.
 };

@@ -115,7 +115,7 @@ P.forEach((row,r)=>row.forEach((p,n)=>{const a=row[(n+1)%N],b=row[(n+N-1)%N],c=P
  p[3]=s*m[0]/l;p[4]=s*m[1]/l;p[5]=s*m[2]/l}));
 
 const cv=$('holo'),ctx=cv.getContext('2d'),off=document.createElement('canvas'),ox=off.getContext('2d');
-let W=1,H=1,D=1,media=null,cutout=false,talking=false,mouth=0,ar=false,pos={x:.5,y:.5},look=0,want=0;
+let W=1,H=1,D=1,media=null,cutout=false,talking=false,mouth=0,ar=false,pos={x:.5,y:.5},look=0,want=0,audio,env;
 const fit=()=>{D=Math.min(devicePixelRatio||1,2);W=cv.clientWidth;H=cv.clientHeight;cv.width=W*D;cv.height=H*D;if(still)draw(900)};
 const B=10;
 function bust(cx,cy,s,t){
@@ -131,7 +131,8 @@ function bust(cx,cy,s,t){
  paths.forEach((p,i)=>{ctx.globalAlpha=(i+.6)/B;ctx.stroke(p)});
  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
 function picture(cx,cy,s,t){
- const w=media.videoWidth||media.naturalWidth,h=media.videoHeight||media.naturalHeight;if(!w)return;
+ if(media.pose&&!still)media.pose(t);
+ const w=media.videoWidth||media.naturalWidth||media.width,h=media.videoHeight||media.naturalHeight||media.height;if(!w)return;
  const bh=s*1.95,bw=Math.min(bh*w/h,s*1.9),sc=Math.max(bw/w,bh/h),dw=w*sc,dh=h*sc;
  off.width=Math.max(1,bw*D);off.height=Math.max(1,bh*D);ox.setTransform(D,0,0,D,0,0);
  const im=()=>ox.drawImage(media,(bw-dw)/2,(bh-dh)*.2,dw,dh),op=(o,f)=>{ox.globalCompositeOperation=o;ox.fillStyle=f;ox.fillRect(0,0,bw,bh)};
@@ -141,13 +142,14 @@ function picture(cx,cy,s,t){
  for(let y=(still?0:t/90%4);y<bh;y+=4)ox.fillRect(0,y,bw,1.5);
  let f=ox.createLinearGradient(0,0,0,bh);f.addColorStop(0,'#0000');f.addColorStop(cutout?0:.1,'#000');f.addColorStop(.7,'#000');f.addColorStop(1,'#0000');op('destination-in',f);
  f=ox.createLinearGradient(0,0,bw,0);f.addColorStop(0,'#0000');f.addColorStop(.2,'#000');f.addColorStop(.8,'#000');f.addColorStop(1,'#0000');if(!cutout)op('destination-in',f);
- ctx.globalCompositeOperation='lighter';ctx.globalAlpha=.9+(talking?mouth*.1:0);
- const sk=(still?0:Math.sin(t/2600)*.03)+look*.08;ctx.save();ctx.translate(cx,cy+s*.78);ctx.transform(1-Math.abs(sk),0,sk,1,0,0);
+ ctx.globalCompositeOperation='lighter';ctx.globalAlpha=talking?.72+mouth*.28:.88;
+ const sk=media.pose?0:(still?0:Math.sin(t/2600)*.03)+look*.08;ctx.save();ctx.translate(cx,cy+s*.78);ctx.transform(1-Math.abs(sk),0,sk,1,0,0);
  ctx.drawImage(off,-bw/2,-bh,bw,bh);ctx.restore();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'}
 function base(cx,y,s){ // the business card, lying flat, and its light
  const w=s*.86,d=s*.2,quad=(dy,c)=>{ctx.fillStyle=c;ctx.beginPath();ctx.moveTo(cx-w*.8,y-d+dy);ctx.lineTo(cx+w*.8,y-d+dy);ctx.lineTo(cx+w,y+d+dy);ctx.lineTo(cx-w,y+d+dy);ctx.fill()};
  quad(s*.05,'#0008');quad(s*.022,'#b23f25');quad(0,'#ff7352');
  ctx.fillStyle='#ffe1d8';ctx.globalAlpha=.75;ctx.beginPath();ctx.ellipse(cx,y-d*.1,w*.42,d*.5,0,0,7);ctx.fill();ctx.globalAlpha=1;
+ if(mouth>.03){ctx.strokeStyle='#ffe1d8';ctx.lineWidth=s*.012;ctx.globalAlpha=Math.min(1,mouth);ctx.beginPath();ctx.ellipse(cx,y-d*.1,w*(.42+mouth*.13),d*(.5+mouth*.16),0,0,7);ctx.stroke();ctx.globalAlpha=1}
  ctx.strokeStyle='#5e1808';ctx.lineWidth=Math.max(1.5,s*.012);ctx.lineCap='round';
  for(let i=1;i<4;i++){ctx.beginPath();ctx.ellipse(cx+w*.62,y+d*.42,w*.05*i,d*.2*i,0,-.8,.8);ctx.stroke()}
  const l=ctx.createLinearGradient(0,y,0,y-s*.95);l.addColorStop(0,'#8ff5e466');l.addColorStop(1,'#8ff5e400');
@@ -158,14 +160,51 @@ function draw(t){
  if(ar){s=Math.min(W,H)*.45*$('size').value/100;cx=W*pos.x;cy=H*pos.y}
  else{const b=ctx.createRadialGradient(cx,cy,0,cx,cy,s*1.35);b.addColorStop(0,'#14605a');b.addColorStop(1,'#14605a00');ctx.fillStyle=b;ctx.fillRect(0,0,W,H)}
  base(cx,cy+s*.84,s);
- look+=(want-look)*.08;const m=talking?.25+.75*Math.abs(Math.sin(t/83)*Math.sin(t/211)):0;mouth+=(m-mouth)*.4;
+ look+=(want-look)*.08;const m=!talking?0:audio&&env?env[audio.currentTime*30|0]||0:.25+.75*Math.abs(Math.sin(t/83)*Math.sin(t/211));mouth+=(m-mouth)*.4;
  media?picture(cx,cy,s,t):bust(cx,cy,s,t)}
 const ro=new ResizeObserver(fit);ro.observe(cv);fit();
 let last=0;const loop=t=>{if(t-last>30){last=t;draw(t)}requestAnimationFrame(loop)};
 if(!still)requestAnimationFrame(loop);else addEventListener('input',()=>draw(900));
 
+/* make a cut-out photo move: guess its depth from the outline, wrap it on a mesh, then turn, breathe and nod it */
+function relief(img){
+ const cw=96,ch=128,c=document.createElement('canvas');c.width=cw;c.height=ch;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(img,0,0,cw,ch);
+ const a=x.getImageData(0,0,cw,ch).data,asp=img.naturalWidth/img.naturalHeight,rows=[];
+ for(let r=0;r<ch;r++){let l=-1,e=-1;for(let k=0;k<cw;k++)if(a[(r*cw+k)*4+3]>90){if(l<0)l=k;e=k}rows.push(l<0?null:[l/cw,(e+1)/cw])}
+ const wide=r=>rows[r]?rows[r][1]-rows[r][0]:0,top=rows.findIndex(Boolean);if(top<0)return null;
+ let head=0,neck=ch*.45|0;for(let r=top;r<ch;r++){const w=wide(r);if(r<top+ch*.22)head=Math.max(head,w);else if(w>head*1.45){neck=r;break}}
+ const hc=rows[Math.min(ch-1,(top+neck)>>1)],mid=(hc[0]+hc[1])/2,ny=neck/ch;
+ let z=new Float32Array(cw*ch);
+ for(let r=0;r<ch;r++)if(rows[r]){const [l,e]=rows[r],m=(l+e)/2,h=(e-l)/2;for(let k=0;k<cw;k++){const u=((k+.5)/cw-m)/h;z[r*cw+k]=Math.sqrt(Math.max(0,1-u*u))*Math.min(h*asp,.16+h*asp*.15)}}
+ for(let n=0;n<8;n++){const o=z.slice();for(let r=1;r<ch-1;r++)for(let k=1;k<cw-1;k++){const i=r*cw+k;z[i]=(o[i]*2+o[i-1]+o[i+1]+o[i-cw]+o[i+cw])/6}}
+ const out=document.createElement('canvas');out.width=Math.min(900,img.naturalWidth);out.height=out.width/asp|0;
+ const gl=out.getContext('webgl',{premultipliedAlpha:true,preserveDrawingBuffer:true});if(!gl)return null;
+ const pr=gl.createProgram(),sh=(t,q)=>{const o=gl.createShader(t);gl.shaderSource(o,q);gl.compileShader(o);gl.attachShader(pr,o)};
+ sh(gl.VERTEX_SHADER,`attribute vec3 p;uniform vec4 m;uniform vec4 k;uniform vec2 b;varying vec2 v;
+ vec2 rot(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(c*q.x+s*q.y,-s*q.x+c*q.y);}
+ void main(){v=p.xy;float asp=k.x,ny=k.y,mx=k.z;vec3 q=vec3((p.x-mx)*asp,ny-p.y,p.z);
+  float w=smoothstep(ny+.05,ny-.13,p.y),chest=exp(-pow((p.y-ny-.18)/.16,2.));
+  q.x*=1.+b.x*.016*chest;q.z+=b.x*.02*chest;q.y+=b.x*.007*(1.-smoothstep(ny,1.,p.y));
+  vec3 h=q;h.xz=rot(h.xz,m.y);h.yz=rot(h.yz,m.z);h.xy=rot(h.xy,m.w);q=mix(q,h,w);
+  q.z-=.05;q.xz=rot(q.xz,m.x);float d=1./(1.-q.z*.35);
+  gl_Position=vec4((q.x*d/asp+mx)*2.-1.,1.-(ny-q.y*d)*2.,0.,1.);}`);
+ sh(gl.FRAGMENT_SHADER,'precision mediump float;varying vec2 v;uniform sampler2D t;void main(){gl_FragColor=texture2D(t,v);}');
+ gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))return null;gl.useProgram(pr);
+ const vs=[],ix=[];for(let r=0;r<ch;r++)for(let k=0;k<cw;k++){vs.push(k/(cw-1),r/(ch-1),z[r*cw+k]);if(r&&k){const i=r*cw+k;ix.push(i,i-1,i-cw,i-1,i-cw-1,i-cw)}}
+ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vs),gl.STATIC_DRAW);
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(ix),gl.STATIC_DRAW);
+ const at=gl.getAttribLocation(pr,'p');gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,3,gl.FLOAT,false,0,0);
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+ for(const [k,q] of [[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_MIN_FILTER,gl.LINEAR]])gl.texParameteri(gl.TEXTURE_2D,k,q);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.viewport(0,0,out.width,out.height);
+ const U=n=>gl.getUniformLocation(pr,n),um=U('m'),ub=U('b');gl.uniform4f(U('k'),asp,ny,mid,0);
+ out.pose=t=>{const s=q=>Math.sin(t/q),yaw=s(2300)*.24+s(5100)*.08+look*.5;
+  gl.uniform4f(um,yaw,s(1700)*.27+s(3900)*.1+look*.4,s(2900)*.05+mouth*.07,s(3300)*.045+(talking?s(420)*.018:0));gl.uniform2f(ub,s(1150),0);
+  gl.clear(gl.COLOR_BUFFER_BIT);gl.drawElements(gl.TRIANGLES,ix.length,gl.UNSIGNED_SHORT,0)};
+ out.pose(0);return out}
+
 /* your own photo or video */
-const usePhoto=src=>{const i=new Image();i.onload=()=>{media=i;const p=document.createElement('canvas').getContext('2d',{willReadFrequently:true});p.drawImage(i,0,0,9,9);cutout=p.getImageData(0,0,1,1).data[3]<40;if(still)draw(900)};i.onerror=()=>say("That picture couldn't be opened. Try a JPEG or PNG.");i.src=src};
+const usePhoto=src=>{const i=new Image();i.onload=()=>{media=i;const p=document.createElement('canvas').getContext('2d',{willReadFrequently:true});p.drawImage(i,0,0,9,9);cutout=p.getImageData(0,0,1,1).data[3]<40;if(cutout)try{media=relief(i)||i}catch(e){console.warn(e)}if(still)draw(900)};i.onerror=()=>say("That picture couldn't be opened. Try a JPEG or PNG.");i.src=src};
 if(C.video){const v=document.createElement('video');Object.assign(v,{src:C.video,loop:true,muted:true,playsInline:true});
  v.onloadeddata=()=>{media=v;if(still)draw(900);else v.play().catch(()=>{})};v.onerror=()=>C.photo&&usePhoto(C.photo);v.load()}
 else if(C.photo)usePhoto(C.photo);
@@ -173,14 +212,17 @@ $('pick').onchange=e=>{const f=e.target.files[0];if(f){say('');usePhoto(URL.crea
 
 /* greeting */
 const words=C.greeting.split(' ').map((w,i)=>{const s=document.createElement('span');s.textContent=w+' ';s.className='on';$('cap').append(s);return s});
-let tick,audio,run=0;
+let tick,run=0;
+if(C.audio)fetch(C.audio).then(r=>r.arrayBuffer()).then(b=>new OfflineAudioContext(1,1,44100).decodeAudioData(b)).then(b=>{
+ const d=b.getChannelData(0),n=b.sampleRate/30|0,e=[];for(let i=0;i<d.length;i+=n){let q=0;for(let j=i;j<i+n&&j<d.length;j++)q+=d[j]*d[j];e.push(Math.sqrt(q/n))}
+ const m=Math.max(...e)||1;env=e.map(v=>v/m)}).catch(()=>{});
 const mark=n=>words.forEach((s,i)=>s.className=i<=n?'on':'');
 const stop=()=>{run++;clearInterval(tick);talking=false;audio?.pause();window.speechSynthesis?.cancel();mark(1e9);$('talk').textContent='Play greeting';if(still)draw(900)};
 $('talk').onclick=()=>{
  if(talking)return stop();
  const id=++run,end=()=>id===run&&stop();talking=true;$('talk').textContent='Stop';mark(0);
  const timed=()=>{const t0=Date.now();clearInterval(tick);tick=setInterval(()=>{const n=(Date.now()-t0)/330|0;n<words.length?mark(n):end()},80)};
- if(C.audio){audio=new Audio(C.audio);audio.ontimeupdate=()=>id===run&&audio.duration&&mark(audio.currentTime/audio.duration*words.length|0);audio.onended=end;
+ if(C.audio){audio=new Audio(C.audio);clearInterval(tick);tick=setInterval(()=>{if(id===run&&audio.duration)mark(C.timing?.length===words.length?C.timing.filter(v=>v<=audio.currentTime).length-1:audio.currentTime/audio.duration*words.length|0)},60);audio.onended=end;
   audio.play().catch(()=>{if(id===run){say("The recording couldn't play, so here are the words.");timed()}});return}
  if(!window.speechSynthesis)return timed();
  timed();const u=new SpeechSynthesisUtterance(C.greeting);u.lang='en-US';

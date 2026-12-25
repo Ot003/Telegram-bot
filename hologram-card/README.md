@@ -6,9 +6,9 @@ A web page that opens when someone taps your NFC card: a glowing hologram, a spo
 
 1. Edit `card.js`: name, title, phone, email, links and greeting. Set `sample: false`, which also hides "Try your photo". The page is public, so leave out anything you wouldn't give a stranger.
 2. Optional: add files to this folder and name them in `card.js`.
-   - `photo`: waist-up JPEG or PNG. A transparent or dark plain background works best.
+   - `photo`: waist-up JPEG or PNG. With a transparent background it becomes a moving figure that turns, breathes and nods; otherwise it stays a flat picture with a slight sway.
    - `video`: a short silent MP4 loop made from that photo. It replaces the photo.
-   - `audio`: an MP3 of you reading the greeting. Without it, the phone's built-in voice reads it.
+   - `audio`: an MP3 of you reading the greeting. Without it, the phone's built-in voice reads it. The figure's movement and glow follow the recording. Set `greeting` to the same words.
 
 ## Preview
 
@@ -30,4 +30,5 @@ Upload this folder to any static host that gives you an `https://` address (Clou
 
 - The camera view lays the hologram over the picture. You drag and resize it; it does not stay fixed to a spot in the room.
 - With a photo, the lips don't move. That needs a video.
+- Movement is off for visitors whose phone is set to reduce motion.
 - It plays one greeting and doesn't answer questions.
