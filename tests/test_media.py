@@ -82,6 +82,20 @@ def test_render_with_cards_and_narration(tmp_path):
     assert Production.load(result.plan).title == "Night Run"
 
 
+@needs_ffmpeg
+def test_hard_cut_then_transition_renders(tmp_path):
+    from onntyme_media.voiceover import media_duration
+    from onntyme_media.youtube import chapters
+    scene = {"narration": "", "visual": "x", "camera": "wide", "characters": [], "seconds": 10}
+    prod = Production.model_validate({"title": "Mix", "style": "s", "characters": [], "scenes": [
+        {**scene, "transition": t} for t in ("dissolve", "cut", "iris", "cut")]})
+    s = replace(MediaSettings(), music_path="", output_dir=str(tmp_path))
+    result = asyncio.run(render_video(prod, s, provider=CardProvider("9:16"), voice=ToneVoice()))
+    assert abs(asyncio.run(media_duration(result.video)) - (40 - 2 * 0.6)) < 0.3
+    # starts 0, 9.4, 19.4, 28.8 of 38.8 s: B and D fall under 10 s, and YouTube ignores two chapters
+    assert chapters(result.production, list("ABCD")) == []
+
+
 def test_fal_queue_and_character_refs(tmp_path):
     posted = []
 
