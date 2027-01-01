@@ -10,7 +10,7 @@ A personal assistant you talk to on Telegram. You can type to it or send voice n
 - **Read what you send.** Photos, PDFs and text files.
 - **Voice.** It transcribes your voice notes and replies with a voice message. By default it replies in voice only when you spoke to it. Change this with `/voice always|auto|off` or just ask it to.
 
-- **Make videos.** `/direct <idea>` writes a script, draws each scene, adds a voiceover and edits it all into one video with transitions. See [OnnTyme Media](onntyme_media/README.md).
+- **Make videos.** `/direct <idea>` writes a script, draws each scene, adds a voiceover and edits it all into one video with transitions. Then `/youtube` gives you titles, a description and tags to post it with. See [OnnTyme Media](onntyme_media/README.md).
 
 - **Apartment hunting.** `/rentals` searches Craigslist (and Facebook Marketplace, with a ScrapeCreators key) for studios and 1-bedrooms under your max rent, lower units and private owners first, with close calls marked *option B*. It can also send you new listings every morning.
 
@@ -18,7 +18,7 @@ A personal assistant you talk to on Telegram. You can type to it or send voice n
 
 - **003 on your phone.** An Android app listens for "003" in the background and answers out loud. It can also make calls, send texts, open apps, and set timers and alarms. On iPhone, "Hey Siri, 003" does the same through a Shortcut. Needs `PHONE_API_KEY`. See [phone/README.md](phone/README.md).
 
-Commands: `/direct`, `/go`, `/quality`, `/engine`, `/tasks`, `/reminders`, `/memory`, `/voice`, `/rentals`, `/reset`, `/help`. Anything else, just say it.
+Commands: `/direct`, `/go`, `/youtube`, `/quality`, `/engine`, `/tasks`, `/reminders`, `/memory`, `/voice`, `/rentals`, `/reset`, `/help`. Anything else, just say it.
 
 ## Setup
 

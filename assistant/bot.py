@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import html
+import json
 import logging
 from collections import OrderedDict, defaultdict
 from datetime import datetime, timezone
@@ -24,6 +25,7 @@ from .voice import Voice, VoiceUnavailable
 
 PHONE_ONLY_CHAT = -3  # phone conversations when the server doesn't know your Telegram chat yet
 TELEGRAM_VIDEO_LIMIT = 50 * 1024 * 1024  # bots can upload up to 50 MB
+YOUTUBE_HINT = "Posting it? Send /youtube for titles, a description and tags."
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +54,7 @@ Commands:
 /rentals — apartments for rent right now (/rentals new, /rentals all)
 /rentals on 8 — daily new-listing alert at 8:00 · /rentals off · /rentals max 950
 /direct <idea> — write a video script; /go makes it
+/youtube — titles, description and tags for your last video
 /quality draft|standard|cinematic — video look (and cost)
 /engine onntyme|supercool — who makes the video
 /reset — start a fresh conversation (memories, tasks and reminders are kept)"""
@@ -73,6 +76,7 @@ class Bot:
         self._tasks: set[asyncio.Task] = set()
         self._pending_videos: dict[int, Any] = {}  # chat_id -> Production waiting for /go
         self._supercool_questions: set[int] = set()  # chats where SuperCool is waiting for /answer
+        self._supercool_prods: dict[int, Any] = {}  # chat_id -> Production SuperCool asked about
 
     # ---------- entry points ----------
     def submit(self, update: dict[str, Any]) -> None:
@@ -322,6 +326,8 @@ class Bot:
                 await self.tg.send_text(chat_id, "No script waiting. Start with /direct &lt;your idea&gt;.")
             else:
                 self._spawn(self.render_video(chat_id, self._pending_videos.pop(chat_id)))
+        elif cmd == "/youtube":
+            self._spawn(self.youtube_command(chat_id))
         elif cmd == "/engine":
             from onntyme_media.config import ENGINES
             if arg not in ENGINES:
@@ -337,7 +343,8 @@ class Bot:
                 await self.tg.send_text(chat_id, "SuperCool isn't waiting on an answer right now.")
             else:
                 self._supercool_questions.discard(chat_id)
-                self._spawn(self._supercool_job(chat_id, raw_arg, "SuperCool", None))
+                self._spawn(self._supercool_job(chat_id, raw_arg, "SuperCool",
+                                                self._supercool_prods.pop(chat_id, None)))
         elif cmd == "/quality":
             from onntyme_media.config import QUALITIES
             if arg not in QUALITIES:
@@ -419,11 +426,45 @@ class Bot:
             log.exception("Video failed")
             await self.tg.send_text(chat_id, f"Sorry, the video failed: {html.escape(str(e))[:500]}")
             return
+        self._remember_video(chat_id, result.production, timed=True)
         if result.video.stat().st_size > TELEGRAM_VIDEO_LIMIT:
             await self.tg.send_text(chat_id, f"Done, but it's over Telegram's 50 MB limit. Saved at "
-                                             f"<code>{html.escape(str(result.video))}</code>.")
+                                             f"<code>{html.escape(str(result.video))}</code>.\n{YOUTUBE_HINT}")
             return
         await self.tg.send_video(chat_id, str(result.video), caption=result.production.title)
+        await self.tg.send_text(chat_id, YOUTUBE_HINT)
+
+    def _remember_video(self, chat_id: int, prod, timed: bool) -> None:
+        """Keep the script of the last finished video for /youtube. timed: scene lengths match the video."""
+        self.storage.set_setting(chat_id, "last_video", json.dumps({"timed": timed, "production": prod.model_dump()}))
+
+    async def youtube_command(self, chat_id: int) -> None:
+        """Titles, description with chapters, and tags for the last video (or the script waiting for /go)."""
+        from onntyme_media import Production, youtube_kit
+
+        saved = self.storage.get_setting(chat_id, "last_video", "")
+        if saved:
+            last = json.loads(saved)
+            prod, timed = Production.model_validate(last["production"]), last["timed"]
+        elif chat_id in self._pending_videos:
+            prod, timed = self._pending_videos[chat_id], False
+        else:
+            await self.tg.send_text(chat_id, "No video yet. Make one with /direct &lt;your idea&gt;, then /go.")
+            return
+        await self.tg.send_text(chat_id, f"Writing the YouTube details for <b>{html.escape(prod.title)}</b>…")
+        try:
+            kit = await youtube_kit(prod, self._media_settings(chat_id), timed)
+        except Exception as e:
+            log.exception("YouTube details failed")
+            await self.tg.send_text(chat_id, f"Sorry, I couldn't write them: {html.escape(str(e))[:500]}")
+            return
+        titles = "\n".join(f"{i}. <code>{html.escape(t)}</code>" for i, t in enumerate(kit.titles, 1))
+        await self.tg.send_text(chat_id, f"<b>Titles</b>, best first. Tap one to copy it.\n{titles}")
+        note = "" if kit.chapters else (
+            "\n<i>No chapters: YouTube needs at least three of 10 seconds or more.</i>" if timed else
+            "\n<i>No chapters: I don't have this video's exact scene times.</i>")
+        await self.tg.send_text(chat_id, f"<b>Description</b>{note}\n<pre>{html.escape(kit.description)}</pre>")
+        await self.tg.send_text(chat_id, f"<b>Tags</b>\n<pre>{html.escape(', '.join(kit.tags))}</pre>")
 
     async def _supercool_job(self, chat_id: int, message: str, title: str, prod) -> None:
         """Send a message to SuperCool, relay its progress or question, and deliver the video."""
@@ -447,6 +488,8 @@ class Bot:
                 await sc.close()
         except NeedsInput as q:
             self._supercool_questions.add(chat_id)
+            if prod is not None:
+                self._supercool_prods[chat_id] = prod
             await self.tg.send_text(chat_id, f"SuperCool asks: <i>{html.escape(q.question)}</i>\n"
                                              "Reply with /answer &lt;your answer&gt;.")
             return
@@ -454,6 +497,9 @@ class Bot:
             log.exception("SuperCool failed")
             await self.tg.send_text(chat_id, f"Sorry, SuperCool didn't finish: {html.escape(str(e))[:500]}")
             return
+        made = prod is not None and bool(res.videos)
+        if made:
+            self._remember_video(chat_id, prod, timed=False)  # SuperCool sets its own scene lengths
         for path in res.videos or res.files:
             if path.stat().st_size > TELEGRAM_VIDEO_LIMIT:
                 await self.tg.send_text(chat_id, f"{html.escape(path.name)} is over Telegram's 50 MB limit. "
@@ -461,7 +507,8 @@ class Bot:
             elif path in res.videos:
                 await self.tg.send_video(chat_id, str(path), caption=title)
         links = " ".join(f'<a href="{html.escape(u)}">open in SuperCool</a>' for u in res.links[:1])
-        await self.tg.send_text(chat_id, f"Done. SuperCool credits used: <b>{res.credits_used:g}</b>. {links}")
+        await self.tg.send_text(chat_id, f"Done. SuperCool credits used: <b>{res.credits_used:g}</b>. {links}"
+                                         + (f"\n{YOUTUBE_HINT}" if made else ""))
 
     # ---------- reminders ----------
     async def reminder_loop(self, interval: float = 15.0) -> None:

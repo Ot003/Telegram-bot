@@ -15,6 +15,7 @@ from .director import Director, Production
 from .editor import TRANSITION_SECONDS, assemble, make_segment
 from .visuals import make_provider
 from .voiceover import Voice, media_duration
+from .youtube import Kit, Publisher
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +47,13 @@ async def plan_video(brief: str, settings: MediaSettings | None = None, director
     s = settings or MediaSettings()
     director = director or Director(s.gemini_api_key, s.gemini_model)
     return await director.plan(brief, scenes or s.scenes, aspect or s.aspect)
+
+
+async def youtube_kit(prod: Production, settings: MediaSettings | None = None, timed: bool = True,
+                      publisher: Publisher | None = None) -> Kit:
+    """Titles, description with chapters, and tags for a video made from this production."""
+    s = settings or MediaSettings()
+    return await (publisher or Publisher(s.gemini_api_key, s.gemini_model)).write(prod, timed)
 
 
 async def render_video(prod: Production, settings: MediaSettings | None = None, provider=None,

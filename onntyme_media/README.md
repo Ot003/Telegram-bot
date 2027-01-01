@@ -15,6 +15,7 @@ brief ─► director.py ─► production.json ─► visuals.py ─┐
 **From Telegram:**
 1. `/direct a 30-second trailer about a street racer chasing one last win`. The bot sends the script and what it will cost.
 2. `/go` makes it. Or `/direct` again to rewrite, or `/quality` to change the look first.
+3. `/youtube` writes up to ten titles, a description and tags for the last video, ready to copy. Chapters are added when the video is long enough for YouTube to show them (three or more of 10 seconds each). Nothing is uploaded.
 
 | `/quality` | Looks like | Cost for a ~30 s video |
 |---|---|---|
@@ -43,6 +44,7 @@ Output goes to `media_output/<date>-<title>/`: `final.mp4`, `production.json`, a
 | `visuals.py` | Draws scenes: title cards (draft), AI pictures (standard), or AI pictures turned into clips (cinematic). If a clip fails, that scene falls back to its picture so the video still finishes. |
 | `voiceover.py` | Narration and the assistant's spoken replies (edge-tts, free) |
 | `editor.py` | ffmpeg: slow zoom on stills, fits clips, crossfades scenes, mixes optional music |
+| `youtube.py` | Gemini writes titles, description and tags; code enforces YouTube's limits and times the chapters from the real scenes |
 | `pipeline.py` | Runs the steps; scenes render in parallel |
 
 **Consistent characters.** Each character is described once and that description goes into every shot. With `FAL_EDIT_MODEL` set, each character also gets one reference portrait, and every scene they appear in is drawn from those portraits, so faces stay the same.
